@@ -5,6 +5,9 @@
   var COLORS = ["#38434f", "#2f6b62", "#6e2328", "#6b5a2e", "#3f6a45", "#a5522f", "#4d4a63", "#2d5a78"];
   var $nav = document.getElementById("nav"), $main = document.getElementById("main"), $toast = document.getElementById("toast");
   var view = { tab: {}, genre: {}, find: "", q: "", kind: "", hits: {}, mood: { kind: "", short: false }, pick: null, year: null, manual: false };
+  var SOURCES = 'Serien und Anime von <a href="https://www.tvmaze.com" target="_blank" rel="noopener">TVmaze</a>, Lizenz <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de" target="_blank" rel="noopener">CC BY-SA 4.0</a>. '
+    + 'Filme, Manga, Podcasts und Spiele von <a href="https://www.wikidata.org" target="_blank" rel="noopener">Wikidata</a>. Bücher und Cover für Bücher und Manga von <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>. '
+    + "Wikidata hat keine Cover. Bei Filmen, Podcasts und Spielen kannst du unter „Angaben ändern“ selbst eine Bildadresse eintragen.";
   var demo = window.PRIVATE; // nur in der privaten Fassung bei Claude gesetzt, siehe privat.js
   var standalone = window.navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
   var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -164,11 +167,11 @@
   function drawHits() {
     var box = document.getElementById("hits"), q = view.q.trim();
     if (!box) return;
-    if (view.kind === "Spiel") { box.innerHTML = '<p class="quiet">Für Spiele gibt es noch keine Suche. Trag sie hier von Hand ein.</p>'; return; }
     var parts = (view.kind ? [view.kind] : KINDS).filter(function (k) { return Sources.search[k]; }).map(function (k) {
       var r = view.hits[k + "|" + q.toLowerCase()] || { wait: true }, head = "<h2>" + (q ? MANY[k] : "Beliebt: " + MANY[k]) + "</h2>";
       if (r.wait) return head + '<p class="quiet">Wird geladen</p>';
       if (r.error) return head + '<p class="quiet">' + MANY[k] + ' lassen sich gerade nicht laden. <button type="button" class="more" data-do="again">Noch einmal versuchen</button></p>';
+      if (!r.list.length && !q) return view.kind ? '<p class="quiet">Gib oben einen Namen ein, um ' + MANY[k] + " zu suchen.</p>" : "";
       if (!r.list.length) return view.kind ? head + '<p class="quiet">Nichts gefunden. Prüfe die Schreibweise oder trag den Titel von Hand ein.</p>' : "";
       var max = view.kind ? 40 : 4;
       return head + '<div class="hits">' + r.list.slice(0, max).map(hit).join("") + "</div>"
@@ -230,7 +233,7 @@
       + '<label class="plain file">Sicherungsdatei laden<input type="file" id="file" accept=".json,.txt,application/json,text/plain"></label>'
       + '<details><summary>Sicherung als Text</summary><p>Falls Dateien auf deinem Gerät nicht gehen: Kopiere den Text in eine Notiz. Zum Laden fügst du ihn hier wieder ein.</p><form data-form="text"><textarea name="raw" rows="6" aria-label="Sicherung als Text">'
       + '</textarea><button type="button" class="plain" data-do="fill">Meine Titel als Text zeigen</button><button class="plain">Text laden</button></form></details>'
-      + '<h2>Woher die Daten kommen</h2><p>Filme und Serien von Cinemeta, Anime und Manga von AniList, Bücher und Podcasts von Apple und Open Library. ' + (demo ? "Diese private Fassung bringt " + demo.hits.length + " Titel fest mit und fragt beim Suchen niemanden." : "Beim Suchen geht nur dein Suchwort dorthin. Deine Liste bleibt auf dem Gerät.") + "</p></div>";
+      + '<h2>Woher die Daten kommen</h2><p>' + (demo ? demo.sources + " Diese private Fassung bringt " + demo.hits.length + " Titel fest mit und fragt beim Suchen niemanden." : SOURCES + "</p><p>Beim Suchen geht nur dein Suchwort dorthin. Deine Liste bleibt auf dem Gerät.") + "</p></div>";
   }
 
   // ---------- Ablauf ----------

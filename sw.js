@@ -1,6 +1,6 @@
 // Hält die App selbst offline bereit. Bei Verbindung wird immer die neueste Fassung geladen.
-var CACHE = "media-manager-1";
-var FILES = ["./", "index.html", "app.css", "icons.js", "sources.js", "store.js", "app.js", "manifest.webmanifest",
+var CACHE = "media-manager-2";
+var FILES = ["./", "index.html", "app.css", "icons.js", "beliebt.js", "sources.js", "store.js", "app.js", "manifest.webmanifest",
   "icon-180.png", "icon-192.png", "icon-512.png", "fonts/inter-latin-wght-normal.woff2", "fonts/inter-latin-ext-wght-normal.woff2"];
 
 self.addEventListener("install", function (e) {

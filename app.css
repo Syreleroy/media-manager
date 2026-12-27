@@ -154,3 +154,4 @@ form .plain{margin:10px 10px 0 0}
   #toast{bottom:calc(72px + env(safe-area-inset-bottom))}
 }
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
+.one p a:not([class]) { text-decoration: underline; }
