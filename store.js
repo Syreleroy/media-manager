@@ -1,0 +1,172 @@
+// Alle Titel liegen nur auf diesem Gerät, im Speicher der App.
+var KINDS = ["Film", "Serie", "Anime", "Manga", "Buch", "Podcast", "Spiel"];
+var STATES = ["Watchlist", "In-progress", "Completed", "Dropped"];
+
+var Store = (function () {
+  var KEY = "media-manager", items = [], gone = {}, meta = { backup: "" };
+  var listener = null, loose = false; // nur für Fassungen, die zusätzlich woanders speichern
+
+  function text(v, max) { return typeof v === "string" ? v.slice(0, max) : typeof v === "number" ? String(v) : ""; }
+  function count(v) { v = Number(v); return isFinite(v) && v > 0 ? Math.min(Math.round(v), 99999) : null; }
+  function web(v) { v = text(v, 1000); return /^https?:\/\//i.test(v) ? v : ""; }
+  function day(v) { v = text(v, 10); return /^\d{4}-\d\d-\d\d$/.test(v) ? v : ""; }
+
+  // Bringt jeden Titel in dieselbe Form, auch wenn eine Sicherungsdatei verändert wurde.
+  function clean(o) {
+    if (!o || typeof o !== "object" || !text(o.title, 300).trim()) return null;
+    var state = STATES.indexOf(o.state) >= 0 ? o.state : "Watchlist";
+    return {
+      id: text(o.id, 80).replace(/[^\w-]/g, "") || newId(), src: text(o.src, 80), kind: KINDS.indexOf(o.kind) >= 0 ? o.kind : "Film",
+      title: text(o.title, 300).trim(), year: text(o.year, 20), cover: web(o.cover), link: web(o.link), by: text(o.by, 300),
+      genres: (Array.isArray(o.genres) ? o.genres : []).map(function (g) { return text(g, 40); }).filter(Boolean).slice(0, 12),
+      minutes: count(o.minutes), text: text(o.text, 2000), where: text(o.where, 200), state: state,
+      now: count(o.now) || 0, total: count(o.total), rating: Math.min(count(o.rating) || 0, 10), rank: count(o.rank),
+      note: text(o.note, 5000), done: day(o.done), added: Number(o.added) || Date.now(), changed: Number(o.changed) || Date.now()
+    };
+  }
+  function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function today() {
+    var d = new Date();
+    return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+  }
+
+  function load() {
+    var raw = null;
+    try {
+      raw = localStorage.getItem(KEY);
+      var d = raw ? JSON.parse(raw) : {};
+      items = (Array.isArray(d.items) ? d.items : []).map(clean).filter(Boolean);
+      gone = d.gone && typeof d.gone === "object" ? d.gone : {};
+      meta = { backup: text(d.backup, 10) };
+    } catch (e) {
+      // Unlesbares nicht überschreiben, sondern beiseitelegen.
+      try { if (raw) localStorage.setItem(KEY + "-unlesbar", raw); } catch (x) { /* Speicher gesperrt */ }
+      items = [];
+    }
+  }
+  function save(quiet) {
+    if (listener && !quiet) setTimeout(listener, 0);
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ app: "media-manager", version: 1, backup: meta.backup, gone: gone, items: items }));
+      return true;
+    } catch (e) { return loose; }
+  }
+  function get(id) { return items.filter(function (i) { return i.id === id; })[0]; }
+  function bySrc(src) { return src ? items.filter(function (i) { return i.src === src; })[0] : null; }
+
+  function add(o) {
+    var item = clean(Object.assign({}, o, { id: newId(), added: Date.now(), changed: Date.now() }));
+    if (!item) return null;
+    items.push(item);
+    if (save()) return item;
+    items.pop();
+    return null;
+  }
+  function update(id, change) {
+    var item = get(id);
+    if (!item) return null;
+    var before = Object.assign({}, item);
+    Object.assign(item, change);
+    if (change.state && change.state !== before.state) {
+      if (change.state === "Completed") {
+        if (!item.done) item.done = today();
+        if (item.total) item.now = item.total;
+      } else item.done = "";
+    }
+    if (change.kind && change.kind !== before.kind) item.rank = null;
+    Object.assign(item, clean(item), { changed: Date.now() });
+    tidyRanks();
+    return save() ? item : null;
+  }
+  // Eine Folge weiter. Beim letzten Mal ist der Titel fertig.
+  function step(id, by) {
+    var item = get(id);
+    if (!item) return null;
+    var now = Math.max(0, item.now + by);
+    if (item.total) now = Math.min(now, item.total);
+    var change = { now: now };
+    if (by > 0 && item.total && now === item.total) change.state = "Completed";
+    else if (item.state === "Watchlist" && now > 0 || item.state === "Completed" && by < 0) change.state = "In-progress";
+    return update(id, change);
+  }
+  function remove(id) {
+    var item = get(id);
+    items = items.filter(function (i) { return i.id !== id; });
+    gone[id] = Date.now();
+    save();
+    return item;
+  }
+  function restore(item) { delete gone[item.id]; item.changed = Date.now(); items.push(item); tidyRanks(); save(); }
+
+  function ranked(kind) {
+    return items.filter(function (i) { return i.kind === kind && i.rank; }).sort(function (a, b) { return a.rank - b.rank || a.changed - b.changed; });
+  }
+  function tidyRanks() { KINDS.forEach(function (k) { ranked(k).forEach(function (i, n) { if (i.rank !== n + 1) { i.rank = n + 1; i.changed = Date.now(); } }); }); }
+  function setRank(id, on) {
+    var item = get(id);
+    item.rank = on ? ranked(item.kind).length + 1 : null;
+    item.changed = Date.now();
+    tidyRanks();
+    save();
+  }
+  function moveRank(id, by) {
+    var item = get(id), all = ranked(item.kind), other = all[all.indexOf(item) + by];
+    if (!other) return;
+    var r = item.rank;
+    item.rank = other.rank;
+    other.rank = r;
+    item.changed = other.changed = Date.now();
+    save();
+  }
+
+  function backupText() {
+    return JSON.stringify({ app: "media-manager", version: 1, saved: today(), items: items }, null, 1);
+  }
+  function markBackup() { meta.backup = today(); save(); }
+  // Ergänzt neue Titel. Gibt es einen Titel schon, bleibt die zuletzt geänderte Fassung.
+  function importText(raw) {
+    var d = JSON.parse(raw);
+    if (!d || d.app !== "media-manager" || !Array.isArray(d.items)) throw new Error("Falsche Datei");
+    var before = JSON.stringify(items), result = { added: 0, updated: 0 };
+    d.items.map(clean).filter(Boolean).forEach(function (n) {
+      var old = get(n.id) || bySrc(n.src);
+      if (!old) { if (gone[n.id]) { delete gone[n.id]; n.changed = Date.now(); } items.push(n); result.added++; }
+      else if (n.changed > old.changed) { Object.assign(old, n, { id: old.id }); result.updated++; }
+    });
+    tidyRanks();
+    if (!save()) { items = JSON.parse(before); throw new Error("Speicher voll"); }
+    return result;
+  }
+
+  // Abgleich mit einem zweiten Speicher: Je Titel gilt die jüngste Änderung, auch beim Löschen.
+  // Gibt zurück, was dort fehlt oder veraltet ist, und ob sich hier etwas geändert hat.
+  function sync(remote) {
+    var there = {}, push = [], news = false;
+    remote.forEach(function (r) {
+      var mine = get(r.id), at = Number(r.changed) || 0;
+      there[r.id] = at;
+      if (at <= (mine ? mine.changed : gone[r.id] || 0)) return;
+      if (r.deleted) {
+        gone[r.id] = at;
+        if (mine) { items = items.filter(function (i) { return i !== mine; }); news = true; }
+        return;
+      }
+      var n = clean(r);
+      if (!n) return;
+      n.changed = at;
+      delete gone[n.id];
+      if (mine) items[items.indexOf(mine)] = n; else items.push(n);
+      news = true;
+    });
+    if (remote.length) save(true);
+    items.forEach(function (i) { if (!(there[i.id] >= i.changed)) push.push(Object.assign({}, i)); });
+    Object.keys(gone).forEach(function (id) { if (there[id] < gone[id]) push.push({ id: id, deleted: true, changed: gone[id] }); });
+    return { push: push, news: news };
+  }
+
+  load();
+  return { all: function () { return items; }, get: get, bySrc: bySrc, add: add, update: update, step: step, remove: remove, restore: restore,
+    ranked: ranked, setRank: setRank, moveRank: moveRank, backupText: backupText, importText: importText, markBackup: markBackup,
+    lastBackup: function () { return meta.backup; }, today: today, reload: load, sync: sync,
+    onSave: function (f) { listener = f; loose = true; } };
+})();
