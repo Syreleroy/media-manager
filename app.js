@@ -40,9 +40,14 @@
     return UNIT[o.kind] + " " + o.now + (o.total ? " von " + o.total : "");
   }
   function info(o) { return esc(o.kind + (o.year ? ", " + o.year : "")); }
+  function amount(n, one, many) { return n + " " + (n === 1 ? one : many); }
+  function size(o) { // "5 Staffeln, 62 Folgen"
+    if (o.kind !== "Serie" && o.kind !== "Anime") return "";
+    return [o.seasons ? amount(o.seasons, "Staffel", "Staffeln") : "", o.total ? amount(o.total, "Folge", "Folgen") : ""].filter(Boolean).join(", ");
+  }
   function tile(o) {
     return '<a class="tile" href="' + link("t/" + o.id) + '">' + cover(o) + "<strong>" + esc(o.title) + "</strong><span>" + info(o)
-      + (o.rating ? '<em class="score">' + icon("star") + o.rating + "</em>" : "") + "</span></a>";
+      + (o.rating ? '<em class="score">' + icon("star") + o.rating + "</em>" : "") + (size(o) ? "<br>" + size(o).replace(/(\d) /g, "$1\u00a0") : "") + "</span></a>";
   }
   function chip(label, on, action, value) {
     return '<button type="button" class="chip" aria-pressed="' + !!on + '" data-do="' + action + '" data-v="' + esc(value) + '">' + esc(label) + "</button>";
@@ -127,12 +132,13 @@
     var stars = "";
     for (var n = 1; n <= 10; n++) stars += '<button type="button" class="' + (n <= o.rating ? "on" : "") + '" aria-label="' + n + ' von 10" aria-pressed="' + (n === o.rating) + '" data-do="rate" data-id="' + id + '" data-v="' + n + '">' + icon("star") + "</button>";
     return '<div class="one"><button type="button" class="back" data-do="back">' + icon("back") + 'Zurück</button><div class="head">' + cover(o, "mid") + "<div><h1>" + esc(o.title) + "</h1><p>" + info(o)
-      + (o.minutes ? "<br>" + o.minutes + " Minuten" : "") + (o.by ? "<br>" + esc(o.by) : "") + (o.genres.length ? "<br>" + esc(o.genres.join(", ")) : "") + "</p></div></div>"
+      + (size(o) ? "<br>" + size(o) : "") + (o.minutes ? "<br>" + o.minutes + " Minuten" : "") + (o.by ? "<br>" + esc(o.by) : "") + (o.genres.length ? "<br>" + esc(o.genres.join(", ")) : "") + "</p></div></div>"
       + '<h3>Status</h3><div class="seg">' + STATES.map(function (s) { return '<button type="button" aria-pressed="' + (s === o.state) + '" data-do="state" data-id="' + id + '" data-v="' + s + '">' + s + "</button>"; }).join("") + "</div>"
       + (UNIT[o.kind] ? "<h3>Fortschritt</h3><div class=\"steps\">"
         + '<button type="button" class="round" aria-label="Eins zurück" data-do="step" data-id="' + id + '" data-v="-1">' + icon("minus") + "</button><label>" + UNIT[o.kind]
         + ' <input type="number" inputmode="numeric" min="0" value="' + o.now + '" data-change="now" data-id="' + id + '">' + (o.total ? " von " + o.total : "") + "</label>"
         + '<button type="button" class="round" aria-label="Eins weiter" data-do="step" data-id="' + id + '" data-v="1">' + icon("plus") + "</button></div>" + bar(o) : "")
+      + '<div id="episodes">' + episodeBox(o) + "</div>"
       + "<h3>Bewertung" + (o.rating ? ": " + o.rating + " von 10" : "") + '</h3><div class="stars">' + stars + "</div>"
       + (o.state === "Completed" ? '<h3><label for="done">Beendet am</label></h3><input type="date" id="done" value="' + o.done + '" data-change="done" data-id="' + id + '">' : "")
       + '<h3>Top Ranking</h3><button type="button" class="plain" data-do="ranked" data-id="' + id + '">' + (o.rank ? "Platz " + o.rank + " bei " + MANY[o.kind] + ", aus dem Ranking nehmen" : "Ins Ranking für " + MANY[o.kind] + " aufnehmen") + "</button>"
@@ -141,6 +147,65 @@
       + (o.link ? '<p><a class="more" href="' + esc(o.link) + '" target="_blank" rel="noopener noreferrer">' + icon("link") + "Seite zum Titel öffnen</a></p>" : "")
       + '<details><summary>Angaben ändern</summary><form data-form="edit" data-id="' + id + '">' + fields(o) + '<button class="primary">Speichern</button></form></details>'
       + '<button type="button" class="danger" data-do="remove" data-id="' + id + '">' + icon("trash") + "Titel löschen</button></div>";
+  }
+
+  // ---------- Staffeln und Folgen ----------
+  var shows = {}, unfold = {}; // geladene Folgen und was gerade aufgeklappt ist, je Titel
+  function hasEpisodes(o) { return !demo && (o.kind === "Serie" || o.kind === "Anime"); }
+  function inSeasons(all) { // [{ season, from, list }], "from" ist die Zahl der Folgen davor
+    var out = [];
+    all.forEach(function (e, n) {
+      var s = out[out.length - 1];
+      if (!s || s.season !== e.season) out.push(s = { season: e.season, from: n, list: [] });
+      s.list.push(e);
+    });
+    return out;
+  }
+  function seasonName(n) { return n > 1900 ? "Jahr " + n : "Staffel " + n; } // manche Serien zählen nach Jahren
+  function dateText(d) { return d.split("-").reverse().map(Number).join("."); }
+  function episodeBox(o) {
+    var got = shows[o.id], fold = unfold[o.id] || {};
+    if (!hasEpisodes(o) || !got) return "";
+    var head = "<h3>Staffeln und Folgen</h3>";
+    if (got.wait) return head + '<p class="quiet">Wird geladen</p>';
+    if (got.error) return head + '<p class="quiet">Die Folgen lassen sich gerade nicht laden. <button type="button" class="more" data-do="episodes" data-id="' + o.id + '">Noch einmal versuchen</button></p>';
+    if (!got.list.length) return "";
+    var can = o.total === got.list.length, today = Store.today(); // sonst passt der Fortschritt nicht zu dieser Zählung
+    return head + '<div class="seasons">' + inSeasons(got.list).map(function (s) {
+      var seen = Math.max(0, Math.min(o.now - s.from, s.list.length)), on = fold.season === s.season, end = s.from + s.list.length;
+      return '<section><button type="button" class="season" aria-expanded="' + on + '" data-do="season" data-id="' + o.id + '" data-v="' + s.season + '"><strong>' + seasonName(s.season) + "</strong><span>"
+        + (can && seen ? seen + " von " + s.list.length + " gesehen" : amount(s.list.length, "Folge", "Folgen")) + "</span>" + icon(on ? "up" : "down") + "</button>"
+        + (on ? (can && seen < s.list.length ? '<button type="button" class="more" data-do="seen" data-id="' + o.id + '" data-v="' + end + '">' + icon("check") + "Ganze Staffel gesehen</button>" : "")
+          + "<ol>" + s.list.map(function (e, n) {
+            var nr = s.from + n + 1, done = nr <= o.now, more = fold.episode === nr, late = e.date > today;
+            var name = "Folge " + (e.number || n + 1), when = e.date ? (late ? "ab " : "") + dateText(e.date) : "noch ohne Termin";
+            return '<li><div class="episode"><button type="button" class="about" aria-expanded="' + more + '" data-do="episode" data-id="' + o.id + '" data-v="' + nr + '"><span>' + name + ", " + when + "</span><strong>" + esc(e.title || name) + "</strong></button>"
+              + (can ? '<button type="button" class="round' + (done ? " on" : "") + '" aria-pressed="' + done + '" aria-label="' + name + ' gesehen" data-do="seen" data-id="' + o.id + '" data-v="' + (o.now === nr ? nr - 1 : nr) + '">' + icon("check") + "</button>" : "") + "</div>"
+              + (more ? '<div class="plot">' + (e.text ? '<p lang="en">' + esc(e.text) + '</p><a class="more" target="_blank" rel="noopener noreferrer" href="https://translate.google.com/?sl=en&amp;tl=de&amp;op=translate&amp;text=' + encodeURIComponent(e.text) + '">Auf Deutsch übersetzen</a>'
+                : '<p class="quiet">Zu dieser Folge gibt es noch keinen Text.</p>') + "</div>" : "") + "</li>";
+          }).join("") + "</ol>" : "") + "</section>";
+    }).join("") + '</div><p class="quiet source">Folgen: <a href="' + esc(got.link) + '" target="_blank" rel="noopener">TVmaze</a>, Lizenz <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>';
+  }
+  function loadEpisodes(id, again) {
+    var o = Store.get(id);
+    if (!o || !hasEpisodes(o) || shows[id] && !again) return;
+    function show() {
+      if (path() === "t/" + id) draw(true);
+    }
+    shows[id] = { wait: true };
+    document.getElementById("episodes").innerHTML = episodeBox(o);
+    Sources.episodes(o).then(function (r) {
+      var now = Store.get(id), all = r.list.length;
+      shows[id] = r;
+      if (!now || !all) return show();
+      // Nur bei sicherer Zuordnung die gespeicherte Zahl berichtigen, sonst nur eine fehlende ergänzen.
+      Store.setInfo(id, r.sure || !now.total ? { total: all, seasons: r.seasons, now: Math.min(now.now, all) } : {});
+      if (!unfold[id]) { // die Staffel mit der nächsten Folge aufklappen
+        var next = r.list[Math.min(now.now, all - 1)];
+        unfold[id] = { season: next.season };
+      }
+      show();
+    }, function () { shows[id] = { error: true }; show(); });
   }
   function infoBox(o) {
     var story = o.about || o.text;
@@ -285,7 +350,7 @@
     if (p === "neu") { $main.innerHTML = pageAdd(); search(); }
     else if (p === "alle") $main.innerHTML = pageAll();
     else if (part[0] === "k" && MANY[part[1]]) $main.innerHTML = pageKind(part[1]);
-    else if (part[0] === "t") { $main.innerHTML = pageTitle(part[1]); loadInfo(part[1]); }
+    else if (part[0] === "t") { $main.innerHTML = pageTitle(part[1]); loadInfo(part[1]); loadEpisodes(part[1]); }
     else if (p === "heute") $main.innerHTML = pageToday();
     else if (p === "jahr") $main.innerHTML = pageYear();
     else if (p === "mehr") $main.innerHTML = pageMore();
@@ -344,6 +409,11 @@
       draw(true);
       if (o.state === "Completed" && was !== "Completed") finished(o);
     },
+    episodes: function (b, id) { loadEpisodes(id, true); },
+    season: function (b, id, v) { var f = unfold[id] || {}; unfold[id] = { season: f.season === Number(v) ? 0 : Number(v) }; draw(true); },
+    episode: function (b, id, v) { var f = unfold[id]; f.episode = f.episode === Number(v) ? 0 : Number(v); draw(true); },
+    // Der Fortschritt ist eine Zahl: Wer Folge 5 abhakt, hat auch 1 bis 4 gesehen.
+    seen: function (b, id, v) { actions.step(b, id, Number(v) - Store.get(id).now); },
     state: function (b, id, v) {
       var o = Store.update(id, { state: v });
       if (!o) return full();

@@ -1,1 +1,1 @@
-var VERSION = {"nr": "1.3", "neu": ["Filme und Spiele zeigen ihren Schriftzug, wenn es ihn frei gibt"]};
+var VERSION = {"nr": "1.4", "neu": ["Serien und Anime zeigen Staffeln und Folgen mit Inhalt", "Folgen lassen sich einzeln abhaken"]};

@@ -59,6 +59,43 @@ var Sources = (function () {
       year: String(m.premiered || "").slice(0, 4), cover: (m.image && m.image.medium) || "", link: m.url, minutes: m.averageRuntime || m.runtime || null,
       genres: genres(m.genres), text: plain(m.summary) };
   }
+  function regular(episodes) { // ohne Specials, die zählen auch beim Fortschritt nicht mit
+    return list(episodes).filter(function (e) { return e.type === "regular"; }).map(function (e) {
+      return { season: e.season, number: e.number, title: e.name || "", date: e.airdate || "", minutes: e.runtime || null, text: plain(e.summary) };
+    });
+  }
+  function seasonCount(all) {
+    var seen = {};
+    all.forEach(function (e) { seen[e.season] = 1; });
+    return Object.keys(seen).length || null;
+  }
+  // Alle Folgen eines gespeicherten Titels. Ohne passende Kennung entscheidet der Name.
+  function episodes(item) {
+    var m = /^(?:imdb:(tt\d+)|tvm:(\d+))$/.exec(item.src), show;
+    function byTitle() {
+      var name = item.title.toLowerCase(), year = Number(String(item.year).slice(0, 4));
+      return shows(item.title).then(function (d) {
+        var fit = list(d).map(function (r) { return fromShow(r.show); }).filter(function (h) {
+          return h.kind === item.kind && (year ? Math.abs(Number(h.year) - year) <= 1 : h.title.toLowerCase() === name);
+        })[0];
+        return fit ? fit.show : null;
+      });
+    }
+    if (m && m[2]) show = Promise.resolve(Number(m[2]));
+    else if (m) show = getJson("https://api.tvmaze.com/lookup/shows?imdb=" + m[1]).then(function (d) { return d.id; }, function (e) {
+      if (e.message !== "Antwort 404") throw e; // TVmaze kennt diese Kennung nicht
+      m = null;
+      return byTitle();
+    });
+    else show = byTitle();
+    return show.then(function (id) {
+      if (!id) return { list: [], seasons: null, sure: false };
+      return getJson("https://api.tvmaze.com/shows/" + id + "/episodes").then(function (d) {
+        var all = regular(d);
+        return { list: all, seasons: seasonCount(all), sure: !!m, link: "https://www.tvmaze.com/shows/" + id };
+      });
+    });
+  }
   function tvmaze(kind) {
     return function (q) {
       return shows(q).then(function (d) {
@@ -188,8 +225,8 @@ var Sources = (function () {
     var load;
     if (hit.show) {
       load = getJson("https://api.tvmaze.com/shows/" + hit.show + "?embed=episodes").then(function (m) {
-        var n = list(m._embedded && m._embedded.episodes).filter(function (e) { return e.type === "regular"; }).length;
-        return Object.assign(fromShow(m), { total: n || null });
+        var all = regular(m._embedded && m._embedded.episodes);
+        return Object.assign(fromShow(m), { total: all.length || null, seasons: seasonCount(all) });
       });
     } else if (hit.src.indexOf("wd:") === 0) {
       load = wikiDetails(hit).then(function (h) {
@@ -271,5 +308,5 @@ var Sources = (function () {
     });
   }
 
-  return { search: search, details: details, info: info };
+  return { search: search, details: details, info: info, episodes: episodes };
 })();

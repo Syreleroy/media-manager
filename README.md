@@ -30,7 +30,7 @@ Eine App für Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Du samm
 ### Benutzen
 
 - **Titel hinzufügen:** Tippe auf „Titel hinzufügen“ (auf dem Handy „Hinzufügen“), such nach dem Namen und tippe auf das Plus. Was die Suche nicht findet, trägst du unter „Von Hand eintragen“ ein.
-- **Fortschritt:** Öffne einen Titel und tippe nach jeder Folge auf „Folge gesehen“.
+- **Fortschritt:** Öffne einen Titel und tippe nach jeder Folge auf „Folge gesehen“. Bei Serien und Anime kannst du auch in der Liste „Staffeln und Folgen“ abhaken. Tippe auf eine Folge, um zu lesen, worum es geht.
 - **Was heute?** schlägt dir einen Titel von deiner Watchlist vor.
 - **Sicherung:** Deine Titel liegen nur auf deinem Gerät. Speichere unter „Einstellungen“ (auf dem Handy „Mehr“) ab und zu eine Sicherungsdatei. Damit holst du sie zurück oder nimmst sie auf ein anderes Gerät mit.
 - **Updates:** Gibt es eine neue Version, steht das oben in der App. Tippe auf „Aktualisieren“. Deine Titel bleiben erhalten.
@@ -61,7 +61,7 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 ### Use
 
 - **Add a title:** Tap "Titel hinzufügen" (Add title, just "Hinzufügen" on phones), search for the name and tap the plus. If the search doesn't find it, enter it yourself under "Von Hand eintragen" (Enter by hand).
-- **Progress:** Open a title and tap "Folge gesehen" (Episode watched) after each episode.
+- **Progress:** Open a title and tap "Folge gesehen" (Episode watched) after each episode. For series and anime you can also tick off episodes in the list "Staffeln und Folgen" (Seasons and episodes) and tap an episode to read what it is about.
 - **Was heute?** (What today?) suggests a title from your watchlist.
 - **Backup:** Your titles are stored only on your device. Save a backup file now and then under "Einstellungen" (Settings, called "Mehr" on phones). Use it to restore your titles or move them to another device.
 - **Updates:** When there is a new version, the app says so at the top. Tap "Aktualisieren" (Update). Your titles are kept.
