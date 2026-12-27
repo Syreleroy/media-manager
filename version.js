@@ -1,1 +1,1 @@
-var VERSION = {"nr": "1.2", "neu": ["Deutsche Beschreibungen von Wikipedia", "Bewertungen von IMDb, Rotten Tomatoes, Metacritic, TVmaze und Open Library, soweit es sie gibt"]};
+var VERSION = {"nr": "1.3", "neu": ["Filme und Spiele zeigen ihren Schriftzug, wenn es ihn frei gibt"]};

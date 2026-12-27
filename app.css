@@ -167,3 +167,6 @@ form .plain{margin:10px 10px 0 0}
 .scores span { flex: 1; }
 .scores small { width: 84px; text-align: right; color: var(--soft, #5f656c); font-size: 13px; }
 .source { font-size: 13px; margin-top: 8px; }
+.cover.logo { background-color: #e9ebee !important; }
+.cover.logo b, .cover.logo .i { visibility: hidden; }
+.cover.logo img { top: 10%; left: 10%; width: 80%; height: 80%; object-fit: contain; }

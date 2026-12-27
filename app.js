@@ -8,7 +8,7 @@
   var SOURCES = 'Serien und Anime von <a href="https://www.tvmaze.com" target="_blank" rel="noopener">TVmaze</a>, Lizenz <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de" target="_blank" rel="noopener">CC BY-SA 4.0</a>. '
     + 'Filme, Manga, Podcasts und Spiele von <a href="https://www.wikidata.org" target="_blank" rel="noopener">Wikidata</a>. Bücher und Cover für Bücher und Manga von <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>. '
     + 'Beschreibungen von <a href="https://de.wikipedia.org" target="_blank" rel="noopener">Wikipedia</a>, Lizenz CC BY-SA 4.0. Bewertungen von IMDb, Rotten Tomatoes und Metacritic stehen so in Wikidata und können älter sein. '
-    + "Wikidata hat keine Cover. Bei Filmen, Podcasts und Spielen kannst du unter „Angaben ändern“ selbst eine Bildadresse eintragen.";
+    + "Wikidata hat keine Cover. Bei Filmen, Podcasts und Spielen erscheint der Schriftzug von Wikimedia Commons, wenn es einen gibt. Du kannst unter „Angaben ändern“ selbst eine Bildadresse eintragen.";
   var demo = window.PRIVATE; // nur in der privaten Fassung bei Claude gesetzt, siehe privat.js
   var standalone = window.navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
   var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -26,7 +26,10 @@
   function cover(o, cls) {
     var n = 0;
     for (var i = 0; i < o.title.length; i++) n = (n * 31 + o.title.charCodeAt(i)) % 9973;
-    return '<div class="cover ' + (cls || "") + '" style="background-color:' + COLORS[n % COLORS.length] + '"><b aria-hidden="true">' + esc(o.title) + "</b>" + icon(o.kind)
+    var logo = !o.cover && o.logo && !demo; // ohne Cover hilft der Schriftzug des Titels
+    if (logo) return '<div data-cover-of="' + esc(o.id || "") + '" data-size="' + (cls || "") + '" class="cover logo ' + (cls || "") + '" style="background-color:' + COLORS[n % COLORS.length] + '"><b aria-hidden="true">' + esc(o.title) + "</b>" + icon(o.kind)
+      + '<img loading="lazy" src="https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(o.logo) + '?width=330" alt=""></div>';
+    return '<div data-cover-of="' + esc(o.id || "") + '" data-size="' + (cls || "") + '" class="cover ' + (cls || "") + '" style="background-color:' + COLORS[n % COLORS.length] + '"><b aria-hidden="true">' + esc(o.title) + "</b>" + icon(o.kind)
       + (o.cover ? "<img " + (demo ? 'data-cover="' : 'loading="lazy" referrerpolicy="no-referrer" src="') + esc(o.cover) + '" alt="">' : "") + "</div>";
   }
   function bar(o) {
@@ -145,20 +148,29 @@
         return "<li><span>" + esc(s.by) + "</span><strong>" + esc(s.value) + "</strong>" + (s.at ? "<small>" + esc(s.at) + "</small>" : "") + "</li>";
       }).join("") + "</ul>" : "")
       + (story ? '<h3>Worum es geht</h3><p class="story">' + esc(story) + "</p>" : "")
+      + (!o.cover && o.logo ? '<p class="quiet source">Schriftzug: <a href="https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(o.logo) + '" target="_blank" rel="noopener">Wikimedia Commons</a></p>' : "")
       + (o.about ? '<p class="quiet source">Text: <a href="' + esc(o.aboutLink) + '" target="_blank" rel="noopener">Wikipedia</a>, Lizenz <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>' : "");
   }
   // Beim Öffnen eines Titels nachladen, danach reicht einmal im Monat. Ohne Netz bleibt alles, wie es ist.
-  var asking = {};
+  var asking = {}, LOGOS = 1798403400000; // vor Version 1.3 geladene Infos kennen noch keine Schriftzüge
   function loadInfo(id) {
     var o = Store.get(id);
-    if (demo || !o || !o.src || asking[id] || Date.now() - o.checked < 2592000000) return;
+    if (demo || !o || !o.src || asking[id] || Date.now() - o.checked < 2592000000 && o.checked > LOGOS) return;
     asking[id] = true;
     Sources.info(o).then(function (r) {
       asking[id] = !r.complete; // nach einem Fehler erst beim nächsten Start der App noch einmal fragen
       Store.setInfo(id, r.found, r.complete);
       var box = document.getElementById("info");
       if (box && path() === "t/" + id) box.innerHTML = infoBox(Store.get(id) || o);
+      if (!o.cover && r.found.logo) [].forEach.call(document.querySelectorAll('[data-cover-of="' + id + '"]'), function (c) { c.outerHTML = cover(Store.get(id) || o, c.getAttribute("data-size")); });
     });
+  }
+  // Titel ohne Bild nach und nach ergänzen, langsam, damit Wikidata nicht bremst.
+  function fillLogos() {
+    var next = Store.all().filter(function (o) { return o.src && !o.cover && !o.logo && !asking[o.id] && o.checked < LOGOS; })[0];
+    if (!next || demo) return;
+    loadInfo(next.id);
+    setTimeout(fillLogos, 6000);
   }
   function fields(o) {
     function f(name, label, value, type) { return "<label>" + label + '<input name="' + name + '" type="' + (type || "text") + '"' + (type === "number" ? ' min="0" inputmode="numeric"' : "") + (name === "title" ? " required" : "") + ' value="' + esc(value) + '"></label>'; }
@@ -458,7 +470,25 @@
     else { draw(true); toast("Gespeichert."); }
   });
   // Fehlende Cover ausblenden, dann bleibt die Farbfläche mit dem Titel.
-  document.addEventListener("error", function (e) { if (e.target.tagName === "IMG") e.target.remove(); }, true);
+  document.addEventListener("error", function (e) { 
+    var img = e.target, box = img.parentNode;
+    if (img.tagName !== "IMG" || !box) return;
+    box.removeChild(img);
+    if (!box.classList.contains("logo")) return;
+    box.classList.remove("logo");
+    retryLogo(box, img.src, 1);
+  }, true);
+  // Wikimedia bremst, wenn viele Schriftzüge auf einmal kommen. Dann später noch einmal versuchen.
+  function retryLogo(box, src, attempt) {
+    setTimeout(function () {
+      if (!document.body.contains(box)) return;
+      var img = new Image();
+      img.alt = "";
+      img.onload = function () { box.classList.add("logo"); box.appendChild(img); };
+      img.onerror = function () { if (attempt < 3) retryLogo(box, src, attempt + 1); };
+      img.src = src;
+    }, attempt * (2000 + Math.random() * 6000));
+  }
   window.addEventListener("hashchange", function () { trail.push(path()); view.find = ""; document.body.classList.remove("finding"); draw(); $main.focus({ preventScroll: true }); });
   window.addEventListener("storage", function () { Store.reload(); draw(true); });
   if (!demo && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(function () {});
@@ -475,4 +505,5 @@
   });
   trail.push(path());
   draw();
+  setTimeout(fillLogos, 3000);
 })();

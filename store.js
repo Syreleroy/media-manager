@@ -21,7 +21,7 @@ var Store = (function () {
       genres: (Array.isArray(o.genres) ? o.genres : []).map(function (g) { return text(g, 40); }).filter(Boolean).slice(0, 12),
       minutes: count(o.minutes), text: text(o.text, 2000), where: text(o.where, 200), state: state,
       now: count(o.now) || 0, total: count(o.total), rating: Math.min(count(o.rating) || 0, 10), rank: count(o.rank),
-      about: text(o.about, 2000), aboutLink: web(o.aboutLink), checked: Number(o.checked) || 0,
+      logo: text(o.logo, 250), about: text(o.about, 2000), aboutLink: web(o.aboutLink), checked: Number(o.checked) || 0,
       scores: (Array.isArray(o.scores) ? o.scores : []).filter(function (s) { return s && s.by && s.value; }).slice(0, 6)
         .map(function (s) { return { by: text(s.by, 40), value: text(s.value, 40), at: text(s.at, 20) }; }),
       note: text(o.note, 5000), done: day(o.done), added: Number(o.added) || Date.now(), changed: Number(o.changed) || Date.now()

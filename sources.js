@@ -142,6 +142,7 @@ var Sources = (function () {
       var kinds = values("P136").slice(0, 8).map(function (x) { return x.id; });
       var years = values("P577").concat(values("P580"), values("P571")).map(function (t) { return Number(String(t.time).slice(1, 5)); }).filter(Boolean);
       var time = values("P2047")[0], imdb = values("P345")[0];
+      out.logo = logo(claims);
       if (years.length) out.year = String(Math.min.apply(null, years));
       if (time && /Q7727$/.test(time.unit)) out.minutes = Math.round(Number(time.amount));
       if (hit.kind === "Film" && /^tt\d+$/.test(imdb || "")) out.link = "https://www.imdb.com/title/" + imdb + "/";
@@ -211,6 +212,10 @@ var Sources = (function () {
       return hit ? hit.title : "";
     });
   }
+  function logo(claims) { // Name der Bilddatei bei Wikimedia Commons, am liebsten eine SVG
+    var all = list(claims && claims.P154).filter(function (c) { return c.rank !== "deprecated" && c.mainsnak.datavalue; }).map(function (c) { return String(c.mainsnak.datavalue.value); });
+    return all.filter(function (n) { return /\.svg$/i.test(n); })[0] || all[0] || "";
+  }
   function nice(v) { // "8.8/10" wird "8,8 von 10"
     return v.replace(/(\d)\.(\d)/g, "$1,$2").replace(/\s*\/\s*/, " von ").replace(/\s*%/, " %");
   }
@@ -236,7 +241,7 @@ var Sources = (function () {
     return wikiId(item).then(function (id) {
       if (!id) return {};
       return getJson(WIKI + "action=wbgetentities&props=claims|sitelinks&sitefilter=dewiki&ids=" + id).then(function (d) {
-        var e = d.entities[id] || {}, page = e.sitelinks && e.sitelinks.dewiki && e.sitelinks.dewiki.title, out = { scores: critics(e.claims) };
+        var e = d.entities[id] || {}, page = e.sitelinks && e.sitelinks.dewiki && e.sitelinks.dewiki.title, out = { scores: critics(e.claims), logo: logo(e.claims) };
         if (!page) return out;
         return getJson("https://de.wikipedia.org/w/api.php?format=json&origin=*&action=query&prop=extracts&exintro=1&explaintext=1&titles=" + encodeURIComponent(page)).then(function (w) {
           var pages = (w.query && w.query.pages) || {}, text = plain(list(Object.keys(pages).map(function (k) { return pages[k].extract; }))[0]);
@@ -261,6 +266,7 @@ var Sources = (function () {
       var out = {}, scores = list(r[0].scores).concat(r[1]);
       if (r[0].about) { out.about = r[0].about; out.aboutLink = r[0].aboutLink; }
       if (scores.length) out.scores = scores;
+      if (r[0].logo) out.logo = r[0].logo;
       return { found: out, complete: !broken && !r[0].partly };
     });
   }
