@@ -1,1 +1,1 @@
-var VERSION = {"nr": "1.1", "neu": ["Die App meldet neue Versionen und aktualisiert sich mit einem Tippen", "Symbole statt leerer Flächen, wo es kein Cover gibt"]};
+var VERSION = {"nr": "1.2", "neu": ["Deutsche Beschreibungen von Wikipedia", "Bewertungen von IMDb, Rotten Tomatoes, Metacritic, TVmaze und Open Library, soweit es sie gibt"]};

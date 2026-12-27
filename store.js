@@ -21,6 +21,9 @@ var Store = (function () {
       genres: (Array.isArray(o.genres) ? o.genres : []).map(function (g) { return text(g, 40); }).filter(Boolean).slice(0, 12),
       minutes: count(o.minutes), text: text(o.text, 2000), where: text(o.where, 200), state: state,
       now: count(o.now) || 0, total: count(o.total), rating: Math.min(count(o.rating) || 0, 10), rank: count(o.rank),
+      about: text(o.about, 2000), aboutLink: web(o.aboutLink), checked: Number(o.checked) || 0,
+      scores: (Array.isArray(o.scores) ? o.scores : []).filter(function (s) { return s && s.by && s.value; }).slice(0, 6)
+        .map(function (s) { return { by: text(s.by, 40), value: text(s.value, 40), at: text(s.at, 20) }; }),
       note: text(o.note, 5000), done: day(o.done), added: Number(o.added) || Date.now(), changed: Number(o.changed) || Date.now()
     };
   }
@@ -77,6 +80,15 @@ var Store = (function () {
     Object.assign(item, clean(item), { changed: Date.now() });
     tidyRanks();
     return save() ? item : null;
+  }
+  // Nachgeladene Infos zählen nicht als Änderung, sonst käme jeder geöffnete Titel nach vorn.
+  function setInfo(id, info, complete) {
+    var item = get(id);
+    if (!item) return null;
+    Object.assign(item, info, complete ? { checked: Date.now() } : {});
+    Object.assign(item, clean(item));
+    save(true);
+    return item;
   }
   // Eine Folge weiter. Beim letzten Mal ist der Titel fertig.
   function step(id, by) {
@@ -165,7 +177,7 @@ var Store = (function () {
   }
 
   load();
-  return { all: function () { return items; }, get: get, bySrc: bySrc, add: add, update: update, step: step, remove: remove, restore: restore,
+  return { all: function () { return items; }, get: get, bySrc: bySrc, add: add, update: update, setInfo: setInfo, step: step, remove: remove, restore: restore,
     ranked: ranked, setRank: setRank, moveRank: moveRank, backupText: backupText, importText: importText, markBackup: markBackup,
     lastBackup: function () { return meta.backup; }, today: today, reload: load, sync: sync,
     onSave: function (f) { listener = f; loose = true; } };

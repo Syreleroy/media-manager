@@ -162,3 +162,8 @@ form .plain{margin:10px 10px 0 0}
 #update strong, #update span { display: block; }
 #update span { font-size: 14px; margin-top: 3px; }
 #update .primary { margin: 0; flex: none; }
+.scores { list-style: none; margin: 0; padding: 0; max-width: 420px; }
+.scores li { display: flex; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.scores span { flex: 1; }
+.scores small { width: 84px; text-align: right; color: var(--soft, #5f656c); font-size: 13px; }
+.source { font-size: 13px; margin-top: 8px; }

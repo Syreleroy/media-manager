@@ -7,6 +7,7 @@
   var view = { tab: {}, genre: {}, find: "", q: "", kind: "", hits: {}, mood: { kind: "", short: false }, pick: null, year: null, manual: false };
   var SOURCES = 'Serien und Anime von <a href="https://www.tvmaze.com" target="_blank" rel="noopener">TVmaze</a>, Lizenz <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de" target="_blank" rel="noopener">CC BY-SA 4.0</a>. '
     + 'Filme, Manga, Podcasts und Spiele von <a href="https://www.wikidata.org" target="_blank" rel="noopener">Wikidata</a>. Bücher und Cover für Bücher und Manga von <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>. '
+    + 'Beschreibungen von <a href="https://de.wikipedia.org" target="_blank" rel="noopener">Wikipedia</a>, Lizenz CC BY-SA 4.0. Bewertungen von IMDb, Rotten Tomatoes und Metacritic stehen so in Wikidata und können älter sein. '
     + "Wikidata hat keine Cover. Bei Filmen, Podcasts und Spielen kannst du unter „Angaben ändern“ selbst eine Bildadresse eintragen.";
   var demo = window.PRIVATE; // nur in der privaten Fassung bei Claude gesetzt, siehe privat.js
   var standalone = window.navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
@@ -133,10 +134,31 @@
       + (o.state === "Completed" ? '<h3><label for="done">Beendet am</label></h3><input type="date" id="done" value="' + o.done + '" data-change="done" data-id="' + id + '">' : "")
       + '<h3>Top Ranking</h3><button type="button" class="plain" data-do="ranked" data-id="' + id + '">' + (o.rank ? "Platz " + o.rank + " bei " + MANY[o.kind] + ", aus dem Ranking nehmen" : "Ins Ranking für " + MANY[o.kind] + " aufnehmen") + "</button>"
       + '<h3><label for="note">Notiz</label></h3><textarea id="note" rows="3" placeholder="Notiz schreiben" data-type="note" data-id="' + id + '">' + esc(o.note) + "</textarea>"
-      + (o.text ? "<h3>Worum es geht</h3><p class=\"story\">" + esc(o.text) + "</p>" : "")
+      + '<div id="info">' + infoBox(o) + "</div>"
       + (o.link ? '<p><a class="more" href="' + esc(o.link) + '" target="_blank" rel="noopener noreferrer">' + icon("link") + "Seite zum Titel öffnen</a></p>" : "")
       + '<details><summary>Angaben ändern</summary><form data-form="edit" data-id="' + id + '">' + fields(o) + '<button class="primary">Speichern</button></form></details>'
       + '<button type="button" class="danger" data-do="remove" data-id="' + id + '">' + icon("trash") + "Titel löschen</button></div>";
+  }
+  function infoBox(o) {
+    var story = o.about || o.text;
+    return (o.scores.length ? '<h3>Bewertungen anderer</h3><ul class="scores">' + o.scores.map(function (s) {
+        return "<li><span>" + esc(s.by) + "</span><strong>" + esc(s.value) + "</strong>" + (s.at ? "<small>" + esc(s.at) + "</small>" : "") + "</li>";
+      }).join("") + "</ul>" : "")
+      + (story ? '<h3>Worum es geht</h3><p class="story">' + esc(story) + "</p>" : "")
+      + (o.about ? '<p class="quiet source">Text: <a href="' + esc(o.aboutLink) + '" target="_blank" rel="noopener">Wikipedia</a>, Lizenz <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>' : "");
+  }
+  // Beim Öffnen eines Titels nachladen, danach reicht einmal im Monat. Ohne Netz bleibt alles, wie es ist.
+  var asking = {};
+  function loadInfo(id) {
+    var o = Store.get(id);
+    if (demo || !o || !o.src || asking[id] || Date.now() - o.checked < 2592000000) return;
+    asking[id] = true;
+    Sources.info(o).then(function (r) {
+      asking[id] = !r.complete; // nach einem Fehler erst beim nächsten Start der App noch einmal fragen
+      Store.setInfo(id, r.found, r.complete);
+      var box = document.getElementById("info");
+      if (box && path() === "t/" + id) box.innerHTML = infoBox(Store.get(id) || o);
+    });
   }
   function fields(o) {
     function f(name, label, value, type) { return "<label>" + label + '<input name="' + name + '" type="' + (type || "text") + '"' + (type === "number" ? ' min="0" inputmode="numeric"' : "") + (name === "title" ? " required" : "") + ' value="' + esc(value) + '"></label>'; }
@@ -251,7 +273,7 @@
     if (p === "neu") { $main.innerHTML = pageAdd(); search(); }
     else if (p === "alle") $main.innerHTML = pageAll();
     else if (part[0] === "k" && MANY[part[1]]) $main.innerHTML = pageKind(part[1]);
-    else if (part[0] === "t") $main.innerHTML = pageTitle(part[1]);
+    else if (part[0] === "t") { $main.innerHTML = pageTitle(part[1]); loadInfo(part[1]); }
     else if (p === "heute") $main.innerHTML = pageToday();
     else if (p === "jahr") $main.innerHTML = pageYear();
     else if (p === "mehr") $main.innerHTML = pageMore();

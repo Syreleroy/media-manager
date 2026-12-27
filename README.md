@@ -71,4 +71,6 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 - Serien und Anime / Series and anime: [TVmaze](https://www.tvmaze.com/api), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), auch in / also in `beliebt.js`
 - Filme, Manga, Podcasts, Spiele / Movies, manga, podcasts, games: [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing), CC0
 - Bücher und Cover für Bücher und Manga / Books, and covers for books and manga: [Open Library](https://openlibrary.org)
+- Beschreibungen / Descriptions: [Wikipedia](https://de.wikipedia.org), CC BY-SA 4.0
+- Bewertungen / Ratings: Wikidata, TVmaze, Open Library
 - Schrift / Font: Inter (SIL Open Font License, `fonts/LICENSE.txt`). Symbole / Icons: Lucide (ISC)

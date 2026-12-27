@@ -198,5 +198,72 @@ var Sources = (function () {
     return load.catch(function () { return hit; });
   }
 
-  return { search: search, details: details };
+  // ---------- Infos und Bewertungen zu einem gespeicherten Titel ----------
+  var CRITICS = [["IMDb", "Q37312"], ["Rotten Tomatoes", "Q105584"], ["Metacritic", "Q150248"]];
+  function wikiId(item) { // Wikidata kennt die Nummern der anderen Seiten
+    var m = /^wd:(Q\d+)$/.exec(item.src);
+    if (m) return Promise.resolve(m[1]);
+    var rule = (m = /^imdb:(tt\d+)$/.exec(item.src)) ? "P345=" + m[1] : (m = /^ol:\/works\/(OL\d+W)$/.exec(item.src)) ? "P648=" + m[1]
+      : (m = /^tvm:(\d+)$/.exec(item.src)) ? "P8600=" + m[1] : (m = /^al:(\d+)$/.exec(item.src)) ? (item.kind === "Anime" ? "P8729=" : "P8731=") + m[1] : "";
+    if (!rule) return Promise.resolve("");
+    return getJson(WIKI + "action=query&list=search&srprop=&srlimit=1&srsearch=" + encodeURIComponent("haswbstatement:" + rule)).then(function (d) {
+      var hit = list(d.query && d.query.search)[0];
+      return hit ? hit.title : "";
+    });
+  }
+  function nice(v) { // "8.8/10" wird "8,8 von 10"
+    return v.replace(/(\d)\.(\d)/g, "$1,$2").replace(/\s*\/\s*/, " von ").replace(/\s*%/, " %");
+  }
+  function critics(claims) {
+    var all = list(claims && claims.P444).map(function (c) {
+      var q = c.qualifiers || {}, by = list(q.P447)[0], at = list(q.P585)[0];
+      return { by: by && by.datavalue ? by.datavalue.value.id : "", at: at && at.datavalue ? at.datavalue.value.time.slice(1, 11) : "",
+        value: c.mainsnak.datavalue && c.rank !== "deprecated" ? String(c.mainsnak.datavalue.value) : "" };
+    }).sort(function (a, b) { return a.at < b.at ? 1 : -1; });
+    return CRITICS.map(function (k) {
+      var mine = all.filter(function (x) { return x.by === k[1] && /^\d+([.,]\d+)?\s*(%|\/\s*\d+)$/.test(x.value); });
+      // Bei Rotten Tomatoes ist die Prozentzahl die bekannte Wertung.
+      var best = mine.filter(function (x) { return k[1] !== "Q105584" || /%/.test(x.value); })[0];
+      return best ? { by: k[0], value: nice(best.value), at: best.at ? "Stand " + best.at.slice(0, 4) : "ohne Datum" } : null;
+    }).filter(Boolean);
+  }
+  function brief(t) { // höchstens etwa 600 Zeichen, bis zum letzten ganzen Satz
+    if (t.length <= 600) return t;
+    var cut = t.slice(0, 600), end = cut.lastIndexOf(". ");
+    return end > 200 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(" ")) + " …";
+  }
+  function fromWiki(item) {
+    return wikiId(item).then(function (id) {
+      if (!id) return {};
+      return getJson(WIKI + "action=wbgetentities&props=claims|sitelinks&sitefilter=dewiki&ids=" + id).then(function (d) {
+        var e = d.entities[id] || {}, page = e.sitelinks && e.sitelinks.dewiki && e.sitelinks.dewiki.title, out = { scores: critics(e.claims) };
+        if (!page) return out;
+        return getJson("https://de.wikipedia.org/w/api.php?format=json&origin=*&action=query&prop=extracts&exintro=1&explaintext=1&titles=" + encodeURIComponent(page)).then(function (w) {
+          var pages = (w.query && w.query.pages) || {}, text = plain(list(Object.keys(pages).map(function (k) { return pages[k].extract; }))[0]);
+          if (text) { out.about = brief(text); out.aboutLink = "https://de.wikipedia.org/wiki/" + encodeURIComponent(page.replace(/ /g, "_")); }
+          return out;
+        }, function () { out.partly = true; return out; });
+      });
+    });
+  }
+  function ownScore(item) {
+    var m = /^(?:imdb:(tt\d+)|tvm:(\d+))$/.exec(item.src), book = /^ol:(\/works\/OL\d+W)$/.exec(item.src);
+    function one(by, n, max) { return n ? [{ by: by, value: String(Math.round(n * 10) / 10).replace(".", ",") + " von " + max, at: "" }] : []; }
+    if (m && (item.kind === "Serie" || item.kind === "Anime"))
+      return getJson("https://api.tvmaze.com/" + (m[1] ? "lookup/shows?imdb=" + m[1] : "shows/" + m[2])).then(function (d) { return one("TVmaze", d.rating && d.rating.average, 10); });
+    if (book) return getJson("https://openlibrary.org" + book[1] + "/ratings.json").then(function (d) { return one("Open Library", d.summary && d.summary.average, 5); });
+    return Promise.resolve([]);
+  }
+  function info(item) {
+    var broken = 0;
+    function soft(p, empty) { return p.catch(function () { broken++; return empty; }); }
+    return Promise.all([soft(fromWiki(item), {}), soft(ownScore(item), [])]).then(function (r) {
+      var out = {}, scores = list(r[0].scores).concat(r[1]);
+      if (r[0].about) { out.about = r[0].about; out.aboutLink = r[0].aboutLink; }
+      if (scores.length) out.scores = scores;
+      return { found: out, complete: !broken && !r[0].partly };
+    });
+  }
+
+  return { search: search, details: details, info: info };
 })();
