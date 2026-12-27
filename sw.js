@@ -1,6 +1,6 @@
 // Hält die App selbst offline bereit. Bei Verbindung wird immer die neueste Fassung geladen.
-var CACHE = "media-manager-2";
-var FILES = ["./", "index.html", "app.css", "icons.js", "beliebt.js", "sources.js", "store.js", "app.js", "manifest.webmanifest",
+var CACHE = "media-manager-3";
+var FILES = ["./", "index.html", "app.css", "version.js", "icons.js", "beliebt.js", "sources.js", "store.js", "app.js", "manifest.webmanifest",
   "icon-180.png", "icon-192.png", "icon-512.png", "fonts/inter-latin-wght-normal.woff2", "fonts/inter-latin-ext-wght-normal.woff2"];
 
 self.addEventListener("install", function (e) {
@@ -14,8 +14,9 @@ self.addEventListener("activate", function (e) {
 });
 self.addEventListener("fetch", function (e) {
   var url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
-  e.respondWith(fetch(e.request).then(function (r) {
+  // Mit Fragezeichen wird nur nach einer neuen Version gesehen, das gehört nicht in den Speicher.
+  if (e.request.method !== "GET" || url.origin !== self.location.origin || url.search) return;
+  e.respondWith(fetch(url.href, { cache: "no-cache" }).then(function (r) {
     if (r.ok) {
       var copy = r.clone();
       e.waitUntil(caches.open(CACHE).then(function (c) { return c.put(e.request, copy); }));

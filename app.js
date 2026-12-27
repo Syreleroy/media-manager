@@ -25,7 +25,7 @@
   function cover(o, cls) {
     var n = 0;
     for (var i = 0; i < o.title.length; i++) n = (n * 31 + o.title.charCodeAt(i)) % 9973;
-    return '<div class="cover ' + (cls || "") + '" style="background-color:' + COLORS[n % COLORS.length] + '"><b aria-hidden="true">' + esc(o.title) + "</b>"
+    return '<div class="cover ' + (cls || "") + '" style="background-color:' + COLORS[n % COLORS.length] + '"><b aria-hidden="true">' + esc(o.title) + "</b>" + icon(o.kind)
       + (o.cover ? "<img " + (demo ? 'data-cover="' : 'loading="lazy" referrerpolicy="no-referrer" src="') + esc(o.cover) + '" alt="">' : "") + "</div>";
   }
   function bar(o) {
@@ -233,7 +233,7 @@
       + '<label class="plain file">Sicherungsdatei laden<input type="file" id="file" accept=".json,.txt,application/json,text/plain"></label>'
       + '<details><summary>Sicherung als Text</summary><p>Falls Dateien auf deinem Gerät nicht gehen: Kopiere den Text in eine Notiz. Zum Laden fügst du ihn hier wieder ein.</p><form data-form="text"><textarea name="raw" rows="6" aria-label="Sicherung als Text">'
       + '</textarea><button type="button" class="plain" data-do="fill">Meine Titel als Text zeigen</button><button class="plain">Text laden</button></form></details>'
-      + '<h2>Woher die Daten kommen</h2><p>' + (demo ? demo.sources + " Diese private Fassung bringt " + demo.hits.length + " Titel fest mit und fragt beim Suchen niemanden." : SOURCES + "</p><p>Beim Suchen geht nur dein Suchwort dorthin. Deine Liste bleibt auf dem Gerät.") + "</p></div>";
+      + '<h2>Woher die Daten kommen</h2><p>' + (demo ? demo.sources + " Diese private Fassung bringt " + demo.hits.length + " Titel fest mit und fragt beim Suchen niemanden." : SOURCES + "</p><p>Beim Suchen geht nur dein Suchwort dorthin. Deine Liste bleibt auf dem Gerät.") + "</p>" + (demo ? "" : '<h2>Version ' + esc(VERSION.nr) + "</h2><p>Neu: " + VERSION.neu.map(esc).join(". ") + '.</p><button type="button" class="plain" data-do="look">Nach neuer Version suchen</button>') + "</div>";
   }
 
   // ---------- Ablauf ----------
@@ -256,8 +256,32 @@
     else if (p === "jahr") $main.innerHTML = pageYear();
     else if (p === "mehr") $main.innerHTML = pageMore();
     else $main.innerHTML = pageStart();
+    drawUpdate();
     if (view.find) drawFound();
     window.scrollTo(0, keep ? y : 0);
+  }
+
+  // ---------- Neue Versionen ----------
+  // version.js liegt neben der App. Steht online eine andere Nummer als in der geladenen, gibt es etwas Neues.
+  var fresh = null, looked = 0;
+  function look() {
+    looked = Date.now();
+    return fetch("version.js?" + looked, { cache: "no-store" }).then(function (r) {
+      if (!r.ok) throw new Error("Antwort " + r.status);
+      return r.text();
+    }).then(function (t) {
+      var v = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+      fresh = v.nr !== VERSION.nr ? v : null;
+      drawUpdate();
+      return fresh;
+    });
+  }
+  function drawUpdate() {
+    var old = document.getElementById("update");
+    if (old) old.parentNode.removeChild(old);
+    if (!fresh) return;
+    $main.insertAdjacentHTML("afterbegin", '<div id="update"><div><strong>Version ' + esc(fresh.nr) + " ist da</strong><span>" + (fresh.neu || []).map(esc).join(". ")
+      + '. Deine Titel bleiben erhalten.</span></div><button type="button" class="primary" data-do="update">Aktualisieren</button></div>');
   }
   function drawFound() {
     var box = document.getElementById("found"), q = view.find.trim().toLowerCase();
@@ -324,6 +348,26 @@
       draw(true);
     },
     year: function (b, id, v) { view.year = v; draw(true); },
+    look: function (b) {
+      b.disabled = true;
+      look().then(function (v) { if (!v) toast("Du hast schon die neueste Version."); }, function () { toast("Das ging nicht. Prüfe die Internetverbindung und versuch es noch einmal."); })
+        .then(function () { b.disabled = false; });
+    },
+    update: function (b) {
+      b.disabled = true;
+      // Erst neu laden, wenn alle Dateien frisch da sind. Mit Fragezeichen fragt das am Offline-Speicher vorbei,
+      // danach ohne, damit der Browser seine alten Kopien ersetzt. Die Titel liegen woanders und bleiben unberührt.
+      var files = [].map.call(document.querySelectorAll("script[src],link[rel=stylesheet]"), function (e) { return e.src || e.href; }).concat(location.href.split("#")[0]);
+      function load(end) {
+        return Promise.all(files.map(function (u) {
+          return fetch(u + end, { cache: "reload" }).then(function (r) { if (!r.ok) throw new Error("Antwort " + r.status); });
+        }));
+      }
+      load("?" + fresh.nr).then(function () { return load(""); }).then(function () { location.reload(); }, function () {
+        b.disabled = false;
+        toast("Das ging nicht. Prüfe die Internetverbindung und versuch es noch einmal.");
+      });
+    },
     fill: function (b) { var t = b.form.elements.raw; t.value = Store.backupText(); t.focus(); t.select(); },
     backup: function () {
       if (demo) return demo.download("media-manager-" + Store.today() + ".json", Store.backupText()).then(function () { Store.markBackup(); draw(true); },
@@ -396,6 +440,11 @@
   window.addEventListener("hashchange", function () { trail.push(path()); view.find = ""; document.body.classList.remove("finding"); draw(); $main.focus({ preventScroll: true }); });
   window.addEventListener("storage", function () { Store.reload(); draw(true); });
   if (!demo && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(function () {});
+  // Apps auf dem Home-Bildschirm bleiben oft tagelang offen, deshalb auch beim Zurückkehren nachsehen.
+  if (!demo) {
+    look().catch(function () {});
+    document.addEventListener("visibilitychange", function () { if (!document.hidden && Date.now() - looked > 600000) look().catch(function () {}); });
+  }
   // Neues von einem anderen Gerät zeigen, aber niemandem beim Tippen dazwischenfunken.
   if (demo) demo.start(function (news) {
     var box = document.getElementById("sync"), typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName);
