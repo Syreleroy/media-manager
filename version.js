@@ -1,1 +1,1 @@
-var VERSION = {"nr": "1.4", "neu": ["Serien und Anime zeigen Staffeln und Folgen mit Inhalt", "Folgen lassen sich einzeln abhaken"]};
+var VERSION = {"nr": "1.5", "neu": ["Herz für Favoriten", "Personen mit Bild suchen und speichern", "Kapitelzahl bei Manga", "Neues: neue Folgen, Kinostarts und was gerade läuft"]};

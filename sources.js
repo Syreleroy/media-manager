@@ -1,6 +1,7 @@
 // Titelsuche. Alle Quellen sind kostenlos, brauchen keinen Schlüssel und erlauben diese Nutzung:
 // TVmaze (Serien, Anime): CC BY-SA 4.0, mit Nennung und Link, https://www.tvmaze.com/api
-// Wikidata (Filme, Manga, Podcasts, Spiele): CC0, https://www.wikidata.org/wiki/Wikidata:Licensing
+// MangaBaka (Manga): private Nutzung mit Nennung und Link, https://mangabaka.org/developers/concepts/license-and-attribution
+// Wikidata (Filme, Podcasts, Spiele, Personen): CC0, https://www.wikidata.org/wiki/Wikidata:Licensing
 // Open Library (Bücher, Cover für Bücher und Manga): https://openlibrary.org/dev/docs/api/covers
 var Sources = (function () {
   var WIKI = "https://www.wikidata.org/w/api.php?format=json&origin=*&";
@@ -27,8 +28,8 @@ var Sources = (function () {
     return (doc.body.textContent || "").replace(/\s+/g, " ").trim().slice(0, 1500);
   }
   function wait(ms) { return new Promise(function (go) { setTimeout(go, ms); }); }
-  function getJson(url, again) {
-    var timer, limit = new Promise(function (_, no) { timer = setTimeout(function () { no(new Error("Zeit abgelaufen")); }, 15000); });
+  function getJson(url, again, time) {
+    var timer, limit = new Promise(function (_, no) { timer = setTimeout(function () { no(new Error("Zeit abgelaufen")); }, time || 15000); });
     var load = fetch(url).then(function (r) {
       if (r.ok) return r.json().then(function (d) {
         // Wikidata meldet Überlastung mit einer gewöhnlichen Antwort, in der nur "error" steht.
@@ -56,7 +57,7 @@ var Sources = (function () {
   function fromShow(m) {
     var anime = list(m.genres).indexOf("Anime") >= 0 || (m.type === "Animation" && m.language === "Japanese");
     return { src: m.externals && m.externals.imdb ? "imdb:" + m.externals.imdb : "tvm:" + m.id, show: m.id, kind: anime ? "Anime" : "Serie", title: m.name,
-      year: String(m.premiered || "").slice(0, 4), cover: (m.image && m.image.medium) || "", link: m.url, minutes: m.averageRuntime || m.runtime || null,
+      year: String(m.premiered || "").slice(0, 4), cover: (m.image && m.image.medium) || "", link: m.url, run: { Running: "läuft", Ended: "fertig" }[m.status] || "", minutes: m.averageRuntime || m.runtime || null,
       genres: genres(m.genres), text: plain(m.summary) };
   }
   function regular(episodes) { // ohne Specials, die zählen auch beim Fortschritt nicht mit
@@ -90,9 +91,9 @@ var Sources = (function () {
     else show = byTitle();
     return show.then(function (id) {
       if (!id) return { list: [], seasons: null, sure: false };
-      return getJson("https://api.tvmaze.com/shows/" + id + "/episodes").then(function (d) {
-        var all = regular(d);
-        return { list: all, seasons: seasonCount(all), sure: !!m, link: "https://www.tvmaze.com/shows/" + id };
+      return getJson("https://api.tvmaze.com/shows/" + id + "?embed=episodes").then(function (d) {
+        var all = regular(d._embedded && d._embedded.episodes), h = fromShow(d);
+        return { list: all, seasons: seasonCount(all), sure: !!m, show: id, run: h.run, cover: h.cover, link: "https://www.tvmaze.com/shows/" + id };
       });
     });
   }
@@ -211,7 +212,7 @@ var Sources = (function () {
   }
 
   var find = {
-    Film: wikidata("Film"), Serie: tvmaze("Serie"), Anime: tvmaze("Anime"), Manga: wikidata("Manga"),
+    Film: wikidata("Film"), Serie: tvmaze("Serie"), Anime: tvmaze("Anime"), Manga: mangas,
     Buch: function (q) { return openLibrary(q, 15); }, Podcast: wikidata("Podcast"), Spiel: wikidata("Spiel")
   };
   // Ohne Suchwort kommt eine feste Auswahl aus beliebt.js, ganz ohne Anfrage. Für Podcasts gibt es keine.
@@ -223,7 +224,11 @@ var Sources = (function () {
   // Folgen, Genres und Namen kommen erst beim Hinzufügen dazu. Klappt das nicht, bleibt der Treffer, wie er ist.
   function details(hit) {
     var load;
-    if (hit.show) {
+    if (/^(al|mb):/.test(hit.src) && hit.kind === "Manga") {
+      load = manga(hit).then(function (m) { return Object.assign({}, hit, m.found); });
+    } else if (!hit.show && (hit.kind === "Serie" || hit.kind === "Anime") && /^imdb:/.test(hit.src)) {
+      load = getJson("https://api.tvmaze.com/lookup/shows?imdb=" + hit.src.slice(5)).then(function (d) { return details(fromShow(d)); });
+    } else if (hit.show) {
       load = getJson("https://api.tvmaze.com/shows/" + hit.show + "?embed=episodes").then(function (m) {
         var all = regular(m._embedded && m._embedded.episodes);
         return Object.assign(fromShow(m), { total: all.length || null, seasons: seasonCount(all) });
@@ -274,15 +279,20 @@ var Sources = (function () {
     var cut = t.slice(0, 600), end = cut.lastIndexOf(". ");
     return end > 200 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(" ")) + " …";
   }
+  function article(page) { // Einleitung aus der deutschen Wikipedia
+    return getJson("https://de.wikipedia.org/w/api.php?format=json&origin=*&action=query&prop=extracts&exintro=1&explaintext=1&titles=" + encodeURIComponent(page)).then(function (w) {
+      var pages = (w.query && w.query.pages) || {}, text = plain(list(Object.keys(pages).map(function (k) { return pages[k].extract; }))[0]);
+      return { about: text ? brief(text) : "", aboutLink: "https://de.wikipedia.org/wiki/" + encodeURIComponent(page.replace(/ /g, "_")) };
+    });
+  }
   function fromWiki(item) {
     return wikiId(item).then(function (id) {
       if (!id) return {};
       return getJson(WIKI + "action=wbgetentities&props=claims|sitelinks&sitefilter=dewiki&ids=" + id).then(function (d) {
         var e = d.entities[id] || {}, page = e.sitelinks && e.sitelinks.dewiki && e.sitelinks.dewiki.title, out = { scores: critics(e.claims), logo: logo(e.claims) };
         if (!page) return out;
-        return getJson("https://de.wikipedia.org/w/api.php?format=json&origin=*&action=query&prop=extracts&exintro=1&explaintext=1&titles=" + encodeURIComponent(page)).then(function (w) {
-          var pages = (w.query && w.query.pages) || {}, text = plain(list(Object.keys(pages).map(function (k) { return pages[k].extract; }))[0]);
-          if (text) { out.about = brief(text); out.aboutLink = "https://de.wikipedia.org/wiki/" + encodeURIComponent(page.replace(/ /g, "_")); }
+        return article(page).then(function (a) {
+          if (a.about) { out.about = a.about; out.aboutLink = a.aboutLink; }
           return out;
         }, function () { out.partly = true; return out; });
       });
@@ -308,5 +318,202 @@ var Sources = (function () {
     });
   }
 
-  return { search: search, details: details, info: info, episodes: episodes };
+  // ---------- MangaBaka ----------
+  function mangaGenres(v) {
+    return genres(list(v).map(function (g) { return g === "psychological" ? "Thriller" : g.replace(/_/g, " "); }));
+  }
+  function calm(n) { // "MIURA Kentaro" wird "Miura Kentaro"
+    return n.indexOf(" ") < 0 ? n : n.split(" ").map(function (w) { return w.length > 2 && w === w.toUpperCase() ? w.charAt(0) + w.slice(1).toLowerCase() : w; }).join(" ");
+  }
+  function fromManga(m) {
+    var number = function (v) { return Math.floor(Number(v)) || null; }, ani = m.source && m.source.anilist && m.source.anilist.id;
+    var german = list(m.titles).filter(function (t) { return t.language === "de" && t.is_primary; })[0], title = german ? german.title : m.title;
+    if (title === title.toUpperCase()) { // "BERSERK" lieber als "Berserk"
+      title = list(m.titles).concat({ title: title }).filter(function (t) { return t.title.toLowerCase() === title.toLowerCase(); })
+        .sort(function (a, b) { return (a.title === a.title.toUpperCase()) - (b.title === b.title.toUpperCase()); })[0].title;
+    }
+    return { src: ani ? "al:" + ani : "mb:" + m.id, kind: "Manga", title: title, year: String(m.year || ""), link: m.canonical_url,
+      cover: m.cover && m.cover.url_template ? m.cover.url_template.replace("{width}", "360").replace("{format}", "jpg") : "",
+      by: list(m.authors).concat(list(m.artists)).filter(function (n, i, all) { return all.indexOf(n) === i; }).slice(0, 2).map(calm).join(", "),
+      total: number(m.total_chapters), volumes: number(m.final_volume), run: { releasing: "läuft", completed: "fertig", hiatus: "pausiert" }[m.status] || "",
+      genres: mangaGenres(m.genres), text: plain(m.description) };
+  }
+  function mangas(q) {
+    return getJson("https://api.mangabaka.org/v1/series/search?limit=25&q=" + encodeURIComponent(q)).then(function (d) {
+      return list(d.data).filter(function (m) { return /^(manga|manhwa|manhua|oel)$/.test(m.type) && m.content_rating !== "pornographic" && !/^unknown title/i.test(m.title); }).map(fromManga);
+    });
+  }
+  // Aktuelle Kapitelzahl zu einem gespeicherten Manga. Ohne passende Kennung entscheidet der genaue Name.
+  function manga(item) {
+    var m = /^(al|mb):(\d+)$/.exec(item.src), load;
+    if (m) load = getJson("https://api.mangabaka.org/v1/" + (m[1] === "al" ? "source/anilist/" : "series/") + m[2]).then(function (d) {
+      var s = m[1] === "al" ? list(d.data && d.data.series)[0] : d.data;
+      return s ? fromManga(s) : null;
+    });
+    else load = mangas(item.title).then(function (all) { return all.filter(function (h) { return h.title.toLowerCase() === item.title.toLowerCase(); })[0]; });
+    return load.then(function (h) {
+      return { sure: !!m, found: h ? { total: h.total, volumes: h.volumes, run: h.run, cover: h.cover, by: h.by } : {} };
+    });
+  }
+
+  // ---------- Personen, Filmstarts (Abfragedienst von Wikidata) ----------
+  function ask(query) {
+    return getJson("https://query.wikidata.org/sparql?format=json&query=" + encodeURIComponent(query.replace(/\s+/g, " ")), false, 30000).then(function (d) {
+      return d.results.bindings.map(function (b) {
+        var o = {};
+        Object.keys(b).forEach(function (k) { o[k] = b[k].value; });
+        return o;
+      });
+    });
+  }
+  function tail(uri) { return String(uri || "").split("/").pop(); }
+  function file(uri) { try { return decodeURIComponent(tail(uri)); } catch (e) { return ""; } }
+  var ORDER = 'hint:Query hint:optimizer "None". '; // in der geschriebenen Reihenfolge auswerten, sonst dauert es ewig
+  var LABEL = 'SERVICE wikibase:label { bd:serviceParam wikibase:language "de,en,mul". } ';
+  var FILMS = "VALUES ?t { " + CLASSES.Film.map(function (c) { return "wd:" + c; }).join(" ") + " } ";
+  // Schauspiel, Synchronsprechen, Regie, Drehbuch, Schreiben, Manga
+  var JOBS = ["Q33999", "Q10800557", "Q10798782", "Q2405480", "Q622807", "Q2526255", "Q3455803", "Q28389", "Q36180", "Q6625963", "Q482980", "Q191633", "Q715301"];
+  function people(q) {
+    var words = q.replace(/[^0-9A-Za-z\u00C0-\uFFFF]+/g, " ").trim();
+    if (!words) return Promise.resolve([]);
+    return ask('SELECT ?p ?pLabel ?pDescription ?links (SAMPLE(?i) AS ?img) WHERE { ' + ORDER
+      + 'SERVICE wikibase:mwapi { bd:serviceParam wikibase:endpoint "www.wikidata.org"; wikibase:api "Generator"; mwapi:generator "search"; mwapi:gsrlimit "30"; mwapi:gsrsearch "'
+      + words + " haswbstatement:" + JOBS.map(function (j) { return "P106=" + j; }).join("|") + '". ?title wikibase:apiOutput mwapi:title. } '
+      + 'BIND(IRI(CONCAT("http://www.wikidata.org/entity/", ?title)) AS ?p) ?p wikibase:sitelinks ?links. OPTIONAL { ?p wdt:P18 ?i } ' + LABEL
+      + "} GROUP BY ?p ?pLabel ?pDescription ?links ORDER BY DESC(?links)").then(function (r) {
+      function fits(x) { return words.toLowerCase().split(" ").every(function (w) { return x.name.toLowerCase().indexOf(w) >= 0; }) ? 1 : 0; }
+      return r.map(function (x, n) { return { id: tail(x.p), name: x.pLabel, role: x.pDescription || "", photo: file(x.img), n: n }; })
+        .sort(function (a, b) { return fits(b) - fits(a) || a.n - b.n; });
+    });
+  }
+  // Findet einen gespeicherten Titel in Wikidata über seine Kennung.
+  function byId(item) {
+    var m = /^(wd|imdb|tvm|al|ol):(?:\/works\/)?(\w+)$/.exec(item.src);
+    if (!m) return "";
+    if (m[1] === "wd") return "BIND(wd:" + m[2] + " AS ?w) ";
+    return "?w wdt:" + { imdb: "P345", tvm: "P8600", ol: "P648", al: item.kind === "Anime" ? "P8729" : "P8731" }[m[1]] + ' "' + m[2] + '". ';
+  }
+  var MAKERS = ["Regie", "Idee", "Geschrieben von", "Drehbuch"];
+  function cast(item) {
+    var where = byId(item);
+    if (!where) return Promise.resolve([]);
+    return ask("SELECT ?p ?pLabel ?role ?links (SAMPLE(?i) AS ?img) (SAMPLE(?c) AS ?as) WHERE { " + ORDER + where
+      + '{ VALUES (?x ?role) { (wdt:P57 "Regie") (wdt:P170 "Idee") (wdt:P50 "Geschrieben von") (wdt:P58 "Drehbuch") } ?w ?x ?p. } '
+      + 'UNION { VALUES (?s ?v ?role) { (p:P161 ps:P161 "Besetzung") (p:P725 ps:P725 "Stimme") } ?w ?s ?n. ?n ?v ?p. OPTIONAL { ?n pq:P453/rdfs:label ?c. FILTER(LANG(?c) = "de") } } '
+      + "?p wikibase:sitelinks ?links. OPTIONAL { ?p wdt:P18 ?i } " + LABEL + "} GROUP BY ?p ?pLabel ?role ?links ORDER BY DESC(?links) LIMIT 60").then(function (r) {
+      var seen = {}, makers = [], others = [];
+      r.forEach(function (x) { // Wer mehrere Aufgaben hatte, steht nur einmal da
+        var id = tail(x.p), job = MAKERS.indexOf(x.role) >= 0, old = seen[id];
+        if (!/^Q\d+$/.test(id) || /^Q\d+$/.test(x.pLabel)) return;
+        if (old) { if (job && old.role.indexOf(x.role) < 0) old.role += ", " + x.role; return; }
+        seen[id] = old = { id: id, name: x.pLabel, role: job ? x.role : x.as || (x.role === "Stimme" ? "Stimme" : ""), photo: file(x.img) };
+        (job ? makers : others).push(old);
+      });
+      return makers.slice(0, 4).concat(others.slice(0, 12));
+    });
+  }
+  var KIND = { Film: CLASSES.Film, Serie: ["Q5398426", "Q1259759"], Anime: ["Q63952888", "Q100269041"], Manga: CLASSES.Manga,
+    Buch: ["Q7725634", "Q47461344", "Q8261", "Q277759", "Q571"], Spiel: ["Q7889"] };
+  function works(id) {
+    return ask("SELECT ?w ?wLabel ?kind ?links (MIN(YEAR(?d)) AS ?year) (SAMPLE(?l) AS ?logo) (SAMPLE(?im) AS ?imdb) (SAMPLE(?a) AS ?ani) (SAMPLE(?o) AS ?ol) (GROUP_CONCAT(DISTINCT ?role) AS ?roles) WHERE { "
+      + 'VALUES (?x ?role) { (wdt:P161 "Schauspiel") (wdt:P725 "Stimme") (wdt:P57 "Regie") (wdt:P58 "Drehbuch") (wdt:P50 "Geschrieben") (wdt:P170 "Idee") } VALUES (?t ?kind) { '
+      + Object.keys(KIND).map(function (k) { return KIND[k].map(function (c) { return "(wd:" + c + ' "' + k + '")'; }).join(" "); }).join(" ")
+      + " } ?w ?x wd:" + id + "; wdt:P31 ?t; wikibase:sitelinks ?links. OPTIONAL { ?w wdt:P577|wdt:P580 ?d } OPTIONAL { ?w wdt:P154 ?l } OPTIONAL { ?w wdt:P345 ?im } OPTIONAL { ?w wdt:P8731 ?a } OPTIONAL { ?w wdt:P648 ?o } "
+      + LABEL + "} GROUP BY ?w ?wLabel ?kind ?links ORDER BY DESC(?links) LIMIT 60").then(function (r) {
+      var seen = {};
+      return r.filter(function (x) {
+        if (seen[x.w] || /^Q\d+$/.test(x.wLabel)) return false;
+        return (seen[x.w] = true);
+      }).map(function (x) {
+        var q = tail(x.w), show = x.kind === "Serie" || x.kind === "Anime";
+        return { src: show && x.imdb ? "imdb:" + x.imdb : x.kind === "Manga" && x.ani ? "al:" + x.ani : x.kind === "Buch" && /W$/.test(x.ol || "") ? "ol:/works/" + x.ol : "wd:" + q,
+          imdb: x.imdb || "", kind: x.kind, title: x.wLabel, year: x.year || "", cover: "", logo: file(x.logo), link: "https://www.wikidata.org/wiki/" + q, text: "",
+          genres: [], roles: x.roles.split(" ") };
+      });
+    });
+  }
+  function day(s) { return String(s || "").slice(0, 10); }
+  function covers(name, born) { // Cover der Serien kommen von TVmaze, wenn Name und Geburtstag passen
+    return getJson("https://api.tvmaze.com/search/people?q=" + encodeURIComponent(name)).then(function (d) {
+      var fit = list(d).filter(function (r) { return r.person.name.toLowerCase() === name.toLowerCase() && born && r.person.birthday === born; })[0];
+      return fit ? getJson("https://api.tvmaze.com/people/" + fit.person.id + "/castcredits?embed=show") : [];
+    }).then(function (d) {
+      var out = {};
+      list(d).forEach(function (c) { var h = fromShow(c._embedded.show); out[h.src] = h; });
+      return out;
+    }, function () { return {}; });
+  }
+  function person(id) {
+    var facts = ask("SELECT ?pLabel ?pDescription (SAMPLE(?i) AS ?img) (MIN(?b) AS ?born) (MIN(?d) AS ?died) (SAMPLE(?n) AS ?page) WHERE { VALUES ?p { wd:" + id + " } OPTIONAL { ?p wdt:P18 ?i } "
+      + "OPTIONAL { ?p p:P569/psv:P569 [ wikibase:timeValue ?b; wikibase:timePrecision 11 ] } OPTIONAL { ?p wdt:P570 ?d } "
+      + "OPTIONAL { ?a schema:about ?p; schema:isPartOf <https://de.wikipedia.org/>; schema:name ?n } " + LABEL + "} GROUP BY ?p ?pLabel ?pDescription").then(function (r) {
+      var x = r[0] || {}, out = { id: id, name: x.pLabel || "", role: x.pDescription || "", photo: file(x.img), born: day(x.born), died: day(x.died), about: "", aboutLink: "" };
+      var text = !x.page ? Promise.resolve() : article(x.page).then(function (a) { out.about = a.about; out.aboutLink = a.aboutLink; }, function () {});
+      return Promise.all([text, covers(out.name, out.born)]).then(function (both) { return { out: out, covers: both[1] }; });
+    });
+    return Promise.all([facts, works(id)]).then(function (r) {
+      var out = r[0].out;
+      out.works = r[1].map(function (h) { var c = r[0].covers[h.src]; return c ? Object.assign({}, h, { cover: c.cover, show: c.show, kind: c.kind }) : h; });
+      return out;
+    });
+  }
+
+  // ---------- Neuigkeiten ----------
+  function nextEpisodes(item) { // letzte und nächste Folge einer Serie
+    var m = /^(?:imdb:(tt\d+)|tvm:(\d+))$/.exec(item.src), id = item.show || (m && m[2]);
+    var known = id ? Promise.resolve(id) : m ? getJson("https://api.tvmaze.com/lookup/shows?imdb=" + m[1]).then(function (d) { return d.id; }) : Promise.reject(new Error("ohne Kennung"));
+    return known.then(function (n) { return getJson("https://api.tvmaze.com/shows/" + n + "?embed[]=nextepisode&embed[]=previousepisode"); }).then(function (d) {
+      var e = d._embedded || {};
+      return { show: d.id, run: fromShow(d).run, list: [e.previousepisode, e.nextepisode].filter(Boolean).map(function (x) {
+        return { season: x.season, number: x.number, title: x.name || "", date: x.airdate };
+      }) };
+    });
+  }
+  // Tagesgenaue Starttermine. Der deutsche zählt, sonst der früheste.
+  var WHEN = "?w p:P577 ?s. ?s psv:P577 ?v. ?v wikibase:timePrecision 11; wikibase:timeValue ?d. ";
+  function releases(items) {
+    var ids = items.map(byId).filter(Boolean);
+    if (!ids.length) return Promise.resolve({});
+    return ask("SELECT ?key ?d ?land WHERE { " + ORDER + items.filter(byId).map(function (i) { return "{ " + byId(i) + 'BIND("' + i.id + '" AS ?key) }'; }).join(" UNION ")
+      + " " + WHEN + "OPTIONAL { ?s pq:P291 ?land } }").then(function (r) {
+      var out = {};
+      r.forEach(function (x) {
+        var german = tail(x.land) === "Q183", old = out[x.key];
+        if (!old || german && !old.german || german === old.german && day(x.d) < old.date) out[x.key] = { date: day(x.d), german: german };
+      });
+      return out;
+    });
+  }
+  function cinema(from, to) { // Filme mit deutschem Kinostart im Zeitraum, bekannte zuerst
+    return ask("SELECT ?w ?wLabel ?wDescription ?links (MIN(?d) AS ?date) (SAMPLE(?l) AS ?logo) (SAMPLE(?im) AS ?imdb) WHERE { ?s pq:P291 wd:Q183; ps:P577 ?x. hint:Prior hint:rangeSafe true. "
+      + 'FILTER(?x >= "' + from + 'T00:00:00Z"^^xsd:dateTime && ?x <= "' + to + 'T00:00:00Z"^^xsd:dateTime) ' + WHEN + "?w wdt:P31 ?t. " + FILMS
+      + "?w wikibase:sitelinks ?links. OPTIONAL { ?w wdt:P154 ?l } OPTIONAL { ?w wdt:P345 ?im } " + LABEL + "} GROUP BY ?w ?wLabel ?wDescription ?links ORDER BY DESC(?links) LIMIT 40").then(function (r) {
+      return r.filter(function (x) { return !/^Q\d+$/.test(x.wLabel); }).map(function (x) {
+        var q = tail(x.w);
+        return { src: "wd:" + q, imdb: x.imdb || "", kind: "Film", title: x.wLabel, year: x.date.slice(0, 4), cover: "", logo: file(x.logo), link: "https://www.wikidata.org/wiki/" + q,
+          text: x.wDescription || "", genres: [], date: day(x.date) };
+      });
+    });
+  }
+  // Was an einem Tag läuft: japanisches Fernsehen für Anime, dazu USA, Deutschland und Streaming.
+  function airing(date) {
+    var broken = 0, urls = ["schedule?country=JP&date=", "schedule?country=US&date=", "schedule?country=DE&date=", "schedule/web?date="];
+    return Promise.all(urls.map(function (u) { return getJson("https://api.tvmaze.com/" + u + date).catch(function () { broken++; return []; }); })).then(function (r) {
+      if (broken === urls.length) throw new Error("Keine Antwort");
+      var seen = {}, all = [];
+      r.forEach(function (d) {
+        d.forEach(function (e) {
+          var s = e.show || (e._embedded && e._embedded.show);
+          if (!s || seen[s.id] || !/^(Scripted|Animation)$/.test(s.type) || !/^(English|German|Japanese|Korean)$/.test(s.language)) return;
+          seen[s.id] = 1;
+          all.push({ hit: fromShow(s), weight: s.weight || 0, season: e.season, number: e.number, title: e.name || "" });
+        });
+      });
+      all.sort(function (a, b) { return b.weight - a.weight; });
+      function some(kind) { return all.filter(function (x) { return x.hit.kind === kind; }).slice(0, 12); }
+      return { Anime: some("Anime"), Serie: some("Serie") };
+    });
+  }
+
+  return { search: search, details: details, info: info, cast: cast, episodes: episodes, manga: manga, people: people, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
 })();
