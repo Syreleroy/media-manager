@@ -190,12 +190,12 @@
     for (var n = 1; n <= 10; n++) stars += '<button type="button" class="' + (n <= o.rating ? "on" : "") + '" aria-label="' + T(n === o.rating ? "Bewertung löschen, jetzt {0} von 10" : "{0} von 10", n) + '" aria-pressed="' + (n === o.rating) + '" data-do="rate" data-id="' + id + '" data-v="' + n + '">' + icon("star") + "</button>";
     return '<div class="one"><button type="button" class="back" data-do="back">' + icon("back") + T("Zurück") + '</button>' + heart(o.fav, "fav", id) + '<div class="head">' + cover(o, "mid") + "<div><h1>" + esc(o.title) + "</h1><p>" + info(o)
       + (size(o) ? "<br>" + size(o) : "") + (RUN[o.run] ? "<br>" + T(RUN[o.run]) : "") + (o.minutes ? "<br>" + T("{0} Minuten", o.minutes) : "") + (o.by ? "<br>" + esc(o.by) : "") + (o.genres.length ? "<br>" + esc(o.genres.map(T1).join(", ")) : "") + "</p></div></div>"
-      + rankLine(o) + '<h2 class="sub">' + T("Status") + '</h2><div class="seg" role="group" aria-label="' + T("Status") + '">' + STATES.map(function (s) { return '<button type="button"' + EN + ' aria-pressed="' + (s === o.state) + '" data-do="state" data-id="' + id + '" data-v="' + s + '">' + T(s) + "</button>"; }).join("") + "</div>"
+      + rankLine(o) + trailer(o) + '<h2 class="sub">' + T("Status") + '</h2><div class="seg" role="group" aria-label="' + T("Status") + '">' + STATES.map(function (s) { return '<button type="button"' + EN + ' aria-pressed="' + (s === o.state) + '" data-do="state" data-id="' + id + '" data-v="' + s + '">' + T(s) + "</button>"; }).join("") + "</div>"
       + (UNIT[o.kind] ? "<h2 class=\"sub\">" + T("Fortschritt") + "</h2><div class=\"steps\">"
         + '<button type="button" class="round" aria-label="' + T("Eins zurück") + '" data-do="step" data-id="' + id + '" data-v="-1">' + icon("minus") + "</button><label>" + T(UNIT[o.kind])
         + ' <input type="number" inputmode="numeric" min="0" value="' + o.now + '" data-change="now" data-id="' + id + '">' + (o.total ? " " + T("von {0}", o.total) : "") + "</label>"
         + '<button type="button" class="round" aria-label="' + T("Eins weiter") + '" data-do="step" data-id="' + id + '" data-v="1">' + icon("plus") + "</button></div>" + bar(o) : "")
-      + '<div id="episodes">' + episodeBox(o) + "</div>"
+      + shots(o) + '<div id="episodes">' + episodeBox(o) + "</div>"
       + "<h2 class=\"sub\">" + (o.rating ? T("Bewertung: {0} von 10", o.rating) : T("Bewertung")) + '</h2><div class="stars" role="group" aria-label="' + T("Bewertung") + '">' + stars + "</div>"
       + (o.state === "Completed" ? '<h2 class="sub"><label for="done">' + T("Beendet am") + '</label></h2><input type="date" id="done" value="' + o.done + '" data-change="done" data-id="' + id + '">' : "")
       + '<h2 class="sub"><label for="note">' + T("Notiz") + '</label></h2><textarea id="note" rows="3" placeholder="' + T("Notiz schreiben") + '" data-type="note" data-id="' + id + '">' + esc(o.note) + "</textarea>"
@@ -204,6 +204,24 @@
       + (o.link ? '<p><a class="more" href="' + esc(o.link) + '" target="_blank" rel="noopener noreferrer">' + icon("link") + T("Seite zum Titel öffnen") + "</a></p>" : "")
       + '<details><summary>' + T("Angaben ändern") + '</summary><form data-form="edit" data-id="' + id + '">' + fields(o) + '<button class="primary">' + T("Speichern") + '</button></form></details>'
       + '<button type="button" class="danger" data-do="remove" data-id="' + id + '">' + icon("trash") + T("Titel löschen") + "</button></div>";
+  }
+
+  // ---------- Trailer und Bilder ----------
+  // Der Trailer wird bei YouTube gesucht, so passt die Sprache und es wird vor dem Tipp nichts von dort geladen.
+  function trailer(o) {
+    if (["Film", "Serie", "Anime", "Spiel"].indexOf(o.kind) < 0) return "";
+    var words = [o.title, String(o.year).slice(0, 4), o.kind === "Film" ? "" : T(o.kind), T("Trailer Deutsch")].filter(Boolean).join(" ");
+    return '<p class="trailer"><a class="plain" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/results?search_query=' + encodeURIComponent(words) + '">' + icon("play") + T("Trailer auf YouTube") + "</a></p>";
+  }
+  // Szenenbilder gibt es bei TVmaze je Folge. Damit nichts verraten wird, nur aus gesehenen Folgen, sonst aus den ersten drei.
+  function shots(o) {
+    var got = shows[o.id], all = got && got.list || [], known = hasEpisodes(o) && o.total === all.length ? o.now : 0, pick = [];
+    var from = all.slice(0, known || 3).filter(function (e) { return e.image; });
+    if (!from.length) return "";
+    for (var n = 0, most = Math.min(from.length, 12); n < most; n++) pick.push(from[Math.floor(n * from.length / most)]);
+    return '<h2 class="sub">' + T("Bilder") + '</h2><div class="shots" role="group" tabindex="0" aria-label="' + T("Bilder") + '">' + pick.map(function (e) {
+      return '<figure><div class="shot"><img loading="lazy" referrerpolicy="no-referrer" src="' + esc(e.image) + '" alt=""></div><figcaption>' + seasonName(e.season) + ", " + T("Folge {0}", e.number) + "</figcaption></figure>";
+    }).join("") + '</div><p class="quiet source">' + T(known ? "Nur aus Folgen, die du schon gesehen hast. Bilder: {0}" : "Aus den ersten Folgen. Bilder: {0}", out(got.link, "TVmaze")) + "</p>";
   }
 
   // ---------- Staffeln und Folgen ----------
@@ -242,7 +260,7 @@
             var name = T("Folge {0}", e.number || n + 1), when = e.date ? (late ? T("ab {0}", dateText(e.date)) : dateText(e.date)) : T("noch ohne Termin");
             return '<li><div class="episode"><button type="button" class="about" aria-expanded="' + more + '" data-do="episode" data-id="' + o.id + '" data-v="' + nr + '"><span>' + name + ", " + when + "</span><strong>" + esc(e.title || name) + "</strong></button>"
               + (can ? '<button type="button" class="round' + (done ? " on" : "") + '" aria-pressed="' + done + '" aria-label="' + T("{0} gesehen", name) + '" data-do="seen" data-id="' + o.id + '" data-v="' + (o.now === nr ? nr - 1 : nr) + '">' + icon("check") + "</button>" : "") + "</div>"
-              + (more ? '<div class="plot">' + (e.text ? '<p lang="en">' + esc(e.text) + '</p>' + (LANG === "en" ? "" : '<a class="more" target="_blank" rel="noopener noreferrer" href="https://translate.google.com/?sl=en&amp;tl=' + LANG + '&amp;op=translate&amp;text=' + encodeURIComponent(e.text) + '">' + T("Auf Deutsch übersetzen") + '</a>')
+              + (more ? '<div class="plot">' + (e.image ? '<div class="shot"><img referrerpolicy="no-referrer" src="' + esc(e.image) + '" alt=""></div>' : "") + (e.text ? '<p lang="en">' + esc(e.text) + '</p>' + (LANG === "en" ? "" : '<a class="more" target="_blank" rel="noopener noreferrer" href="https://translate.google.com/?sl=en&amp;tl=' + LANG + '&amp;op=translate&amp;text=' + encodeURIComponent(e.text) + '">' + T("Auf Deutsch übersetzen") + '</a>')
                 : '<p class="quiet">' + T("Zu dieser Folge gibt es noch keinen Text.") + '</p>') + "</div>" : "") + "</li>";
           }).join("") + "</ol>" : "") + "</section>";
     }).join("") + '</div><p class="quiet source">' + T("Folgen: {0}, Lizenz {1}", out(got.link, "TVmaze"), BYSA) + "</p>";

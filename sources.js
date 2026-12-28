@@ -62,7 +62,7 @@ var Sources = (function () {
   }
   function regular(episodes) { // ohne Specials, die zählen auch beim Fortschritt nicht mit
     return list(episodes).filter(function (e) { return e.type === "regular"; }).map(function (e) {
-      return { season: e.season, number: e.number, title: e.name || "", date: e.airdate || "", minutes: e.runtime || null, text: plain(e.summary) };
+      return { season: e.season, number: e.number, title: e.name || "", date: e.airdate || "", minutes: e.runtime || null, text: plain(e.summary), image: (e.image && e.image.medium) || "" };
     });
   }
   function seasonCount(all) {
