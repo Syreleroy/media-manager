@@ -1,7 +1,7 @@
-var VERSION = {"nr": "1.17", "neu": ["Bei Manga steht jetzt, wann sie abgeschlossen wurden und wann der Anime dazu lief"], "in": {
-  "en": ["Manga now show when they ended and when their anime aired"],
-  "fr": ["Les mangas indiquent leur date de fin et la diffusion de leur anime"],
-  "es": ["Los mangas muestran cuándo terminaron y cuándo se emitió su anime"],
-  "it": ["I manga mostrano quando sono finiti e quando è andato in onda l’anime"],
-  "tr": ["Mangalarda artık ne zaman bittiği ve animesinin ne zaman yayınlandığı yazıyor"]
+var VERSION = {"nr": "1.18", "neu": ["Bei allen Medien steht jetzt kurz, worum es geht"], "in": {
+  "en": ["Every title now says briefly what it is about"],
+  "fr": ["Chaque titre dit maintenant en bref de quoi il parle"],
+  "es": ["Cada título cuenta ahora en breve de qué trata"],
+  "it": ["Ogni titolo ora spiega in breve di cosa parla"],
+  "tr": ["Artık her yapımda kısaca konusu yazıyor"]
 }};

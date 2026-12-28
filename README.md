@@ -34,6 +34,7 @@ Eine App für Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Du samm
 - **Favoriten:** Tippe oben rechts bei einem Titel oder einer Person auf das Herz. Alle Favoriten stehen auf dem Start unter „Favoriten“.
 - **Rangliste:** Jede Kategorie hat eine Top-Liste mit bis zu 50 Plätzen. Tippe beim Titel auf „In die Rangliste“ oder nimm ihn auf der Seite der Kategorie über „Bearbeiten“ auf. Dort gibst du bei jedem Titel den Platz von 1 bis 50 direkt ein. Dazwischen dürfen Plätze frei bleiben.
 - **Trailer und Bilder:** Bei Filmen, Serien, Anime und Spielen öffnet ein Knopf die Trailer-Suche auf YouTube. Serien und Anime zeigen Szenenbilder von TVmaze, nur aus gesehenen oder den ersten Folgen.
+- **Worum es geht:** Jeder Titel zeigt kurz den Anfang der Handlung aus Wikipedia. Fehlt ein deutscher Text, erscheint ein englischer mit Link zum Übersetzen.
 - **Manga:** Beim Titel steht, wann die Reihe begann und endete und wann der Anime dazu lief.
 - **Eigenes Bild:** Öffne bei einem Titel „Angaben ändern“ und wähle ein Bild von deinem Gerät.
 - **Sprache:** Stellst du unter „Einstellungen“ (auf dem Handy „Mehr“) ein.
@@ -73,6 +74,7 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 - **Favorites:** Tap the heart at the top right of a title or person. All favorites are on the home page under "Favorites".
 - **Ranking:** Every category has a top list with up to 50 places. Tap "Add to ranking" on a title, or add it on the category page with "Edit". There you type any place from 1 to 50 for each title. Places in between may stay free.
 - **Trailers and pictures:** For movies, series, anime and games a button opens a trailer search on YouTube. Series and anime show scene pictures from TVmaze, only from episodes you have seen or the first ones.
+- **What it is about:** Every title shows the start of its plot from Wikipedia. If there is none in your language, an English text with a translate link appears.
 - **Manga:** Each title shows when the series started and ended and when its anime aired.
 - **Your own picture:** Open "Edit details" on a title and choose a picture from your device.
 - **Language:** Choose it in the settings ("More" on phones).

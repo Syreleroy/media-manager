@@ -261,7 +261,7 @@
             var name = T("Folge {0}", e.number || n + 1), when = e.date ? (late ? T("ab {0}", dateText(e.date)) : dateText(e.date)) : T("noch ohne Termin");
             return '<li><div class="episode"><button type="button" class="about" aria-expanded="' + more + '" data-do="episode" data-id="' + o.id + '" data-v="' + nr + '"><span>' + name + ", " + when + "</span><strong>" + esc(e.title || name) + "</strong></button>"
               + (can ? '<button type="button" class="round' + (done ? " on" : "") + '" aria-pressed="' + done + '" aria-label="' + T("{0} gesehen", name) + '" data-do="seen" data-id="' + o.id + '" data-v="' + (o.now === nr ? nr - 1 : nr) + '">' + icon("check") + "</button>" : "") + "</div>"
-              + (more ? '<div class="plot">' + (e.image ? '<div class="shot"><img referrerpolicy="no-referrer" src="' + esc(e.image) + '" alt=""></div>' : "") + (e.text ? '<p lang="en">' + esc(e.text) + '</p>' + (LANG === "en" ? "" : '<a class="more" target="_blank" rel="noopener noreferrer" href="https://translate.google.com/?sl=en&amp;tl=' + LANG + '&amp;op=translate&amp;text=' + encodeURIComponent(e.text) + '">' + T("Auf Deutsch übersetzen") + '</a>')
+              + (more ? '<div class="plot">' + (e.image ? '<div class="shot"><img referrerpolicy="no-referrer" src="' + esc(e.image) + '" alt=""></div>' : "") + (e.text ? '<p lang="en">' + esc(e.text) + '</p>' + (LANG === "en" ? "" : translate(e.text))
                 : '<p class="quiet">' + T("Zu dieser Folge gibt es noch keinen Text.") + '</p>') + "</div>" : "") + "</li>";
           }).join("") + "</ol>" : "") + "</section>";
     }).join("") + '</div><p class="quiet source">' + T("Folgen: {0}, Lizenz {1}", out(got.link, "TVmaze"), BYSA) + "</p>";
@@ -279,7 +279,7 @@
       shows[id] = r;
       if (!now || !all) return show();
       // Nur bei sicherer Zuordnung die gespeicherte Zahl berichtigen, sonst nur eine fehlende ergänzen.
-      Store.setInfo(id, Object.assign(r.sure ? { show: r.show, run: r.run } : {}, r.sure || !now.total ? { total: all, seasons: r.seasons, now: Math.min(now.now, all) } : {}, now.cover ? {} : { cover: r.cover || "" }));
+      Store.setInfo(id, Object.assign(r.sure ? { show: r.show, run: r.run } : {}, r.sure || !now.total ? { total: all, seasons: r.seasons, now: Math.min(now.now, all) } : {}, now.cover ? {} : { cover: r.cover || "" }, r.text && now.text.length < 80 ? { text: r.text } : {}));
       if (!unfold[id]) { // die Staffel mit der nächsten Folge aufklappen
         var next = r.list[Math.min(now.now, all - 1)];
         unfold[id] = { season: next.season };
@@ -325,6 +325,7 @@
     if (f.run) change.run = f.run;
     if (!now.cover && f.cover) change.cover = f.cover;
     if (!now.by && f.by) change.by = f.by;
+    if (f.text && now.text.length < 80) change.text = f.text;
     if (f.began || f.adapted) ["began", "ended", "adapted", "reach"].forEach(function (k) { change[k] = f[k]; });
     Store.setInfo(id, change);
     var list = ((news.own[id] || {}).list || []).filter(function (e) { return e.date >= shift(-30); });
@@ -353,20 +354,21 @@
   function scoreText(v) { // gespeichert wird "8,8 von 10"
     return LANG === "de" ? v : (LANG === "en" ? v.replace(",", ".") : v).replace(" von ", "/");
   }
+  function translate(text) { return '<a class="more" target="_blank" rel="noopener noreferrer" href="https://translate.google.com/?sl=en&amp;tl=' + LANG + '&amp;op=translate&amp;text=' + encodeURIComponent(text) + '">' + T("Auf Deutsch übersetzen") + "</a>"; }
   function infoBox(o) {
-    var story = o.about || o.text;
+    var story = o.about || o.text, english = LANG !== "en" && (/^https:\/\/en\./.test(o.about && o.aboutLink) || !o.about && (story.match(/\b(the|and|of|his|her|with|is)\b/gi) || []).length > 3);
     return (o.scores.length ? '<h2 class="sub">' + T("Bewertungen anderer") + '</h2><ul class="scores">' + o.scores.map(function (s) {
         return "<li><span>" + esc(s.by) + "</span><strong>" + esc(scoreText(s.value)) + "</strong>" + (s.at ? "<small>" + esc(s.at.indexOf("Stand ") ? T(s.at) : T("Stand {0}", s.at.slice(6))) + "</small>" : "") + "</li>";
       }).join("") + "</ul>" : "")
-      + (story ? '<h2 class="sub">' + T("Worum es geht") + '</h2><p class="story">' + esc(story) + "</p>" : "")
+      + (story ? '<h2 class="sub">' + T("Worum es geht") + '</h2><p class="story"' + (english ? ' lang="en"' : "") + ">" + esc(story) + "</p>" + (english ? translate(story) : "") : "")
       + (!o.cover && o.logo ? '<p class="quiet source">' + T("Schriftzug: {0}", out("https://commons.wikimedia.org/wiki/File:" + encodeURIComponent(o.logo), "Wikimedia Commons")) + "</p>" : "")
       + (o.about ? '<p class="quiet source">' + T("Text: {0}, Lizenz {1}", out(o.aboutLink, "Wikipedia"), BYSA) + "</p>" : "");
   }
   // Beim Öffnen eines Titels nachladen, danach reicht einmal im Monat. Ohne Netz bleibt alles, wie es ist.
-  var asking = {}, LOGOS = 1798403400000; // vor Version 1.3 geladene Infos kennen noch keine Schriftzüge
+  var asking = {}, LOGOS = 1798403400000, PLOTS = 1798499567131; // was vor 1.3 und vor 1.18 geladen wurde, kennt noch keine Schriftzüge und keine Handlung
   function loadInfo(id) {
     var o = Store.get(id);
-    if (demo || !o || !o.src || asking[id] || (o.lang || "de") === LANG && Date.now() - o.checked < 2592000000 && o.checked > LOGOS) return;
+    if (demo || !o || asking[id] || (o.lang || "de") === LANG && Date.now() - o.checked < 2592000000 && o.checked > PLOTS) return;
     asking[id] = true;
     Sources.info(o).then(function (r) {
       asking[id] = !r.complete; // nach einem Fehler erst beim nächsten Start der App noch einmal fragen

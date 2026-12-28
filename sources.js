@@ -93,7 +93,7 @@ var Sources = (function () {
       if (!id) return { list: [], seasons: null, sure: false };
       return getJson("https://api.tvmaze.com/shows/" + id + "?embed=episodes").then(function (d) {
         var all = regular(d._embedded && d._embedded.episodes), h = fromShow(d);
-        return { list: all, seasons: seasonCount(all), sure: !!m, show: id, run: h.run, cover: h.cover, link: "https://www.tvmaze.com/shows/" + id };
+        return { list: all, seasons: seasonCount(all), sure: !!m, show: id, run: h.run, cover: h.cover, text: h.text, link: "https://www.tvmaze.com/shows/" + id };
       });
     });
   }
@@ -288,29 +288,63 @@ var Sources = (function () {
       return best ? { by: k[0], value: nice(best.value), at: best.at ? "Stand " + best.at.slice(0, 4) : "ohne Datum" } : null;
     }).filter(Boolean);
   }
-  function brief(t) { // höchstens etwa 600 Zeichen, bis zum letzten ganzen Satz
-    if (t.length <= 600) return t;
-    var cut = t.slice(0, 600), end = cut.lastIndexOf(". ");
-    return end > 200 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(" ")) + " …";
+  function brief(t, max) { // bis zum letzten ganzen Satz
+    max = max || 600;
+    if (t.length <= max) return t;
+    var cut = t.slice(0, max), end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+    return end > max / 3 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(" ")) + " …";
   }
-  function article(page) { // Einleitung aus der Wikipedia in der Sprache der App
-    return getJson("https://" + LANG + ".wikipedia.org/w/api.php?format=json&origin=*&action=query&prop=extracts&exintro=1&explaintext=1&titles=" + encodeURIComponent(page)).then(function (w) {
-      var pages = (w.query && w.query.pages) || {}, text = plain(list(Object.keys(pages).map(function (k) { return pages[k].extract; }))[0]);
-      return { about: text ? brief(text) : "", aboutLink: "https://" + LANG + ".wikipedia.org/wiki/" + encodeURIComponent(page.replace(/ /g, "_")) };
+  // So heißt der Abschnitt mit der Handlung in der jeweiligen Wikipedia, das Beste zuerst.
+  var PLOT = { de: ["Handlung", "Inhalt", "Inhaltsangabe", "Überblick", "Geschichte und Spielwelt", "Spielprinzip", "Konzept", "Themen"], en: ["Plot", "Premise", "Synopsis", "Plot summary", "Summary", "Story", "Overview", "Gameplay", "Format"],
+    fr: ["Synopsis", "Résumé", "Intrigue", "Histoire", "Trame", "Système de jeu", "Concept"], es: ["Argumento", "Sinopsis", "Trama", "Historia", "Jugabilidad", "Formato"],
+    it: ["Trama", "Sinossi", "Modalità di gioco", "Contenuto"], tr: ["Konu", "Konusu", "Özet", "Hikâye", "Hikaye", "Oynanış"] };
+  var SORT = { Film: /film|movie|película/i, Serie: /serie|série|sitcom|dizi|show/i, Anime: /anime|manga/i, Manga: /manga|manhwa|manhua|comic/i, Buch: /roman|buch|novel|book|livre|libro|kitap|erzählung|novella|nouvelle|öykü|biogra|autobiogra/i,
+    Podcast: /podcast/i, Spiel: /spiel|game|jeu|juego|gioco|oyun/i };
+  function plot(raw, lang) { // nur der Anfang der Handlung, damit nicht das Ende verraten wird
+    var parts = String(raw).split(/^(==+)\s*(.+?)\s*\1\s*$/m), best = "", rank = 99;
+    for (var n = 1; n < parts.length; n += 3) {
+      var at = PLOT[lang].map(function (p) { return p.toLowerCase(); }).indexOf(parts[n + 1].toLowerCase()), text = plain(parts[n + 2]);
+      if (at < 0 || at >= rank) continue;
+      for (var k = n + 3; text.length < 80 && k < parts.length && parts[k].length > parts[n].length; k += 3) text = plain(parts[k + 2]); // der Text beginnt erst im Unterabschnitt
+      if (text.length >= 80) { best = text; rank = at; }
+    }
+    return best ? brief(best, 520) : brief(plain(parts[0]));
+  }
+  function article(page, lang, check, intro) { // intro: nur die Einleitung, für Personen
+    return getJson("https://" + lang + ".wikipedia.org/w/api.php?format=json&origin=*&action=query&redirects=1&prop=extracts&explaintext=1" + (intro ? "&exintro=1" : "") + "&titles=" + encodeURIComponent(page)).then(function (w) {
+      var pages = (w.query && w.query.pages) || {}, p = pages[Object.keys(pages)[0]] || {}, raw = p.extract || "";
+      if (!raw || check && !check(raw.slice(0, 1500))) return {};
+      return { about: intro ? brief(plain(raw)) : plot(raw, lang), aboutLink: "https://" + lang + ".wikipedia.org/wiki/" + encodeURIComponent((p.title || page).replace(/ /g, "_")) };
+    });
+  }
+  // Ohne Verweis von Wikidata über den Namen. Damit es nicht der falsche Artikel wird, müssen Art und Jahr oder Urheber passen.
+  function byName(item) {
+    var year = String(item.year).slice(0, 4), who = String(item.by || "").split(",")[0].trim().split(" ").pop().toLowerCase();
+    function check(t) { return SORT[item.kind].test(t) && !/kann stehen für|bezeichnet:|steht für:|may refer to/.test(t.slice(0, 300)) && (year && t.indexOf(year) >= 0 || who.length > 2 && t.toLowerCase().indexOf(who) >= 0); }
+    if (!year && !who) return Promise.resolve({});
+    return article(item.title, LANG, check).then(function (a) {
+      return a.about ? a : article(item.title + " (" + T(item.kind) + ")", LANG, check);
     });
   }
   function fromWiki(item) {
     return wikiId(item).then(function (id) {
-      if (!id) return {};
-      return getJson(WIKI + "action=wbgetentities&props=claims|sitelinks&sitefilter=" + LANG + "wiki&ids=" + id).then(function (d) {
-        var e = d.entities[id] || {}, page = e.sitelinks && e.sitelinks[LANG + "wiki"] && e.sitelinks[LANG + "wiki"].title, out = { scores: critics(e.claims), logo: logo(e.claims) };
-        if (!page) return out;
-        return article(page).then(function (a) {
-          if (a.about) { out.about = a.about; out.aboutLink = a.aboutLink; }
-          return out;
-        }, function () { out.partly = true; return out; });
-      });
+      return id ? getJson(WIKI + "action=wbgetentities&props=claims|sitelinks&sitefilter=" + LANG + "wiki|enwiki&ids=" + id).then(function (d) { return d.entities[id] || {}; }) : {};
+    }).catch(function () { return { broken: true }; }).then(function (e) { // Wikidata überlastet: der Artikel lässt sich trotzdem über den Namen finden
+      var links = e.sitelinks || {}, own = links[LANG + "wiki"], en = links.enwiki, out = { scores: critics(e.claims), logo: logo(e.claims) };
+      if (e.broken) out.partly = true;
+      return (own ? article(own.title, LANG) : byName(item)).then(function (a) {
+        return a.about || !en || LANG === "en" ? a : article(en.title, "en");
+      }).then(function (a) {
+        if (a.about) { out.about = a.about; out.aboutLink = a.aboutLink; }
+        return out;
+      }, function () { out.partly = true; return out; });
     });
+  }
+  // Kennt Wikipedia den Titel nicht, hilft die Beschreibung der Seite, von der er stammt. Sie ist meist englisch.
+  function blurb(item) {
+    var m = /^ol:(\/works\/OL\d+W)$/.exec(item.src || "");
+    if (!m || (item.text || "").length > 80) return Promise.resolve("");
+    return getJson("https://openlibrary.org" + m[1] + ".json").then(function (d) { return brief(plain(d.description && d.description.value || d.description || "")); }, function () { return ""; });
   }
   function ownScore(item) {
     var m = /^(?:imdb:(tt\d+)|tvm:(\d+))$/.exec(item.src), book = /^ol:(\/works\/OL\d+W)$/.exec(item.src);
@@ -323,10 +357,11 @@ var Sources = (function () {
   function info(item) {
     var broken = 0;
     function soft(p, empty) { return p.catch(function () { broken++; return empty; }); }
-    return Promise.all([soft(fromWiki(item), {}), soft(ownScore(item), [])]).then(function (r) {
+    return Promise.all([soft(fromWiki(item), {}), soft(ownScore(item), []), blurb(item)]).then(function (r) {
       var out = {}, scores = list(r[0].scores).concat(r[1]);
       if (r[0].about) { out.about = r[0].about; out.aboutLink = r[0].aboutLink; }
       if (scores.length) out.scores = scores;
+      if (r[2]) out.text = r[2];
       if (r[0].logo) out.logo = r[0].logo;
       return { found: out, complete: !broken && !r[0].partly };
     });
@@ -359,7 +394,7 @@ var Sources = (function () {
       by: list(m.authors).concat(list(m.artists)).filter(function (n, i, all) { return all.indexOf(n) === i; }).slice(0, 2).map(calm).join(", "),
       total: number(m.total_chapters), volumes: number(m.final_volume), run: { releasing: "läuft", completed: "fertig", hiatus: "pausiert" }[m.status] || "",
       began: published(m, "start"), ended: m.status === "releasing" ? "" : published(m, "end"), adapted: m.has_anime === true ? "ja" : m.has_anime === false ? "nein" : "", reach: reach(m.anime && m.anime.end),
-      genres: mangaGenres(m.genres), text: plain(m.description) };
+      genres: mangaGenres(m.genres), text: plain(m.description).replace(/[\s*(\[]*Source:.*$/i, "") };
   }
   function mangas(q) {
     return getJson("https://api.mangabaka.org/v1/series/search?limit=15&q=" + encodeURIComponent(q)).then(function (d) {
@@ -375,7 +410,7 @@ var Sources = (function () {
     });
     else load = mangas(item.title).then(function (all) { return all.filter(function (h) { return h.title.toLowerCase() === item.title.toLowerCase(); })[0]; });
     return load.then(function (h) {
-      return { sure: !!m, found: h ? { total: h.total, volumes: h.volumes, run: h.run, cover: h.cover, by: h.by, began: h.began, ended: h.ended, adapted: h.adapted, reach: h.reach } : {} };
+      return { sure: !!m, found: h ? { total: h.total, volumes: h.volumes, run: h.run, cover: h.cover, by: h.by, text: h.text, began: h.began, ended: h.ended, adapted: h.adapted, reach: h.reach } : {} };
     });
   }
   // Welche Anime es zu einem Manga gibt und wann sie liefen. Serien zuerst, Filme nur, wenn es keine Serie gibt.
@@ -491,7 +526,7 @@ var Sources = (function () {
       + "OPTIONAL { ?p p:P569/psv:P569 [ wikibase:timeValue ?b; wikibase:timePrecision 11 ] } OPTIONAL { ?p wdt:P570 ?d } "
       + "OPTIONAL { ?a schema:about ?p; schema:isPartOf <https://" + LANG + ".wikipedia.org/>; schema:name ?n } " + LABEL + "} GROUP BY ?p ?pLabel ?pDescription").then(function (r) {
       var x = r[0] || {}, out = { id: id, name: x.pLabel || "", role: x.pDescription || "", photo: file(x.img), born: day(x.born), died: day(x.died), about: "", aboutLink: "" };
-      var text = !x.page ? Promise.resolve({}) : article(x.page).catch(function () { return {}; });
+      var text = !x.page ? Promise.resolve({}) : article(x.page, LANG, null, true).catch(function () { return {}; });
       return { out: out, text: text, covers: covers(out.name, out.born) };
     });
     return Promise.all([facts, works(id)]).then(function (r) {
