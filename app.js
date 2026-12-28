@@ -56,7 +56,7 @@
   function T1(x) { return T(x); } // für map, das sonst die Nummer mitgibt
   var RUN = { "läuft": "Läuft noch", fertig: "Abgeschlossen", pausiert: "Pausiert" };
   function tile(o) {
-    return '<a class="tile" href="' + link("t/" + o.id) + '">' + cover(o) + "<strong>" + (o.rank ? '<em class="fav">' + icon("heart") + '<i class="hidden">' + T("Favorit") + ': </i></em>' : "") + esc(o.title) + "</strong><span>" + info(o)
+    return '<a class="tile" href="' + link("t/" + o.id) + '">' + cover(o) + "<strong>" + (o.fav ? '<em class="fav">' + icon("heart") + '<i class="hidden">' + T("Favorit") + ': </i></em>' : "") + esc(o.title) + "</strong><span>" + info(o)
       + (o.rating ? '<em class="score"><i class="hidden">, ' + T("Bewertung {0} von 10", o.rating) + '</i>' + icon("star") + '<span aria-hidden="true">' + o.rating + "</span></em>" : "") + (size(o) ? "<br>" + size(o).replace(/(\d) /g, "$1\u00a0") : "") + "</span></a>";
   }
   function chip(label, on, action, value) {
@@ -71,7 +71,7 @@
       var on = path === to || (to === "" && path === "") || (cls === "phone kinds" && path.indexOf("k/") === 0);
       return '<a class="' + (cls || "") + '" href="' + link(to) + '"' + (on ? ' aria-current="page"' : "") + ">" + icon(ic) + "<span>" + name + "</span></a>";
     }
-    $nav.innerHTML = '<div class="brand">Media Manager</div>' + a("", "home", T("Start")) + a("alle", "grid", T("Alle Medien"))
+    $nav.innerHTML = '<div class="brand">Media Manager</div>' + a("", "home", T("Start")) + a("alle", "grid", T("Alle Medien")) + a("favoriten", "heart", T("Favoriten"), "wide")
       + KINDS.map(function (k) { return a("k/" + k, k, T(MANY[k]), "wide"); }).join("") + "<hr>"
       + a("neu", "plus", T("Hinzufügen"), "phone add") + (demo ? "" : a("personen", "Person", T("Personen"), "wide") + a("neues", "bell", T("Neues"))) + a("heute", "dice", T("Was heute?"), demo ? "" : "wide") + a("jahr", "trophy", T("Jahresrückblick"), "wide")
       + a("mehr", "cog", T("Einstellungen"), "wide") + a("mehr", "cog", T("Mehr"), "phone");
@@ -135,7 +135,7 @@
   }
   function kindTiles() { // je Kategorie das Bild von Platz 1, sonst das vom neuesten Titel
     function a(to, name, pic) { return '<a href="' + link(to) + '">' + pic + "<strong>" + name + "</strong>" + icon("right") + "</a>"; }
-    return '<div class="kindtiles">' + KINDS.map(function (k) {
+    return '<div class="kindtiles"><a class="favs" href="' + link("favoriten") + '"><span class="blank">' + icon("heart") + "</span><strong>" + T("Favoriten") + "</strong>" + icon("right") + "</a>" + KINDS.map(function (k) {
       var o = Store.ranked(k)[0] || Store.all().filter(function (i) { return i.kind === k; }).sort(newest)[0];
       return a("k/" + k, T(MANY[k]), o ? cover(o, "tiny") : '<span class="blank">' + icon(k) + "</span>");
     }).join("") + (demo ? "" : a("personen", T("Personen"), '<span class="blank">' + icon("Person") + "</span>")) + "</div>";
@@ -147,7 +147,23 @@
   function pageKind(kind) {
     var items = Store.all().filter(function (i) { return i.kind === kind; }), best = Store.ranked(kind);
     if (!items.length) return "<h1>" + T(MANY[kind]) + "</h1>" + empty(T("Noch nichts hier"), T("Unter „Titel hinzufügen“ kannst du suchen oder in beliebten Titeln stöbern."));
-    return "<h1>" + T(MANY[kind]) + "</h1><h2>" + T("Rangliste") + "</h2>" + (best.length ? ranking(kind, best) : '<p class="quiet">' + T("Tippe bei einem Titel auf das Herz, dann steht er hier.") + "</p>") + shelf(kind, items);
+    return "<h1>" + T(MANY[kind]) + "</h1><h2>" + T("Rangliste") + "</h2>" + (best.length ? ranking(kind, best) : '<p class="quiet">' + T("Noch leer. Nimm hier deinen ersten Titel auf.") + "</p>") + rankPick(items) + shelf(kind, items);
+  }
+  function rankPick(items) { // Titel gleich hier aufnehmen, ohne ihn erst zu öffnen
+    var free = items.filter(function (i) { return !i.rank; }).sort(function (a, b) { return a.title.toLowerCase() < b.title.toLowerCase() ? -1 : 1; });
+    return free.length ? '<label class="rankpick"><i class="hidden">' + T("Titel in die Rangliste aufnehmen") + '</i><select data-change="rank-add"><option value="">' + T("Titel aufnehmen …") + "</option>"
+      + free.map(function (i) { return '<option value="' + i.id + '">' + esc(i.title) + "</option>"; }).join("") + "</select></label>" : "";
+  }
+  function rankLine(o) { // auf der Titelseite, getrennt vom Herz
+    return '<div class="rankline">' + (o.rank ? '<a class="more" href="' + link("k/" + o.kind) + '">' + icon("trophy") + T("Platz {0} in der Rangliste", o.rank) + '</a><button type="button" class="more quietly" data-do="ranked" data-id="' + o.id + '" aria-label="' + T("Entfernen") + ", " + T("Rangliste") + '">' + T("Entfernen") + "</button>"
+      : '<button type="button" class="plain" data-do="ranked" data-id="' + o.id + '">' + icon("trophy") + T("In die Rangliste") + "</button>") + "</div>";
+  }
+  function pageFavorites() {
+    var all = Store.all().filter(function (i) { return i.fav; }).sort(newest), who = demo ? [] : Store.people();
+    return "<h1>" + T("Favoriten") + "</h1>" + (all.length ? KINDS.map(function (k) {
+      var mine = all.filter(function (i) { return i.kind === k; });
+      return mine.length ? "<h2>" + T(MANY[k]) + '</h2><div class="grid">' + mine.map(tile).join("") + "</div>" : "";
+    }).join("") : '<p class="quiet">' + T("Tippe bei einem Titel oben rechts auf das Herz, dann steht er hier.") + "</p>") + (who.length ? "<h2>" + T("Personen") + "</h2>" + faces(who) : "");
   }
   // Erst 5 Plätze, aufgeklappt alle. Ab Platz 4 ist die Zahl eine Auswahl, damit niemand 40-mal auf den Pfeil tippen muss.
   function ranking(kind, best) {
@@ -164,9 +180,9 @@
     if (!o) return empty(T("Diesen Titel gibt es nicht mehr"), T("Er wurde vielleicht gelöscht."));
     var stars = "";
     for (var n = 1; n <= 10; n++) stars += '<button type="button" class="' + (n <= o.rating ? "on" : "") + '" aria-label="' + T(n === o.rating ? "Bewertung löschen, jetzt {0} von 10" : "{0} von 10", n) + '" aria-pressed="' + (n === o.rating) + '" data-do="rate" data-id="' + id + '" data-v="' + n + '">' + icon("star") + "</button>";
-    return '<div class="one"><button type="button" class="back" data-do="back">' + icon("back") + T("Zurück") + '</button>' + heart(o.rank, "ranked", id) + '<div class="head">' + cover(o, "mid") + "<div><h1>" + esc(o.title) + "</h1><p>" + info(o)
+    return '<div class="one"><button type="button" class="back" data-do="back">' + icon("back") + T("Zurück") + '</button>' + heart(o.fav, "fav", id) + '<div class="head">' + cover(o, "mid") + "<div><h1>" + esc(o.title) + "</h1><p>" + info(o)
       + (size(o) ? "<br>" + size(o) : "") + (RUN[o.run] ? "<br>" + T(RUN[o.run]) : "") + (o.minutes ? "<br>" + T("{0} Minuten", o.minutes) : "") + (o.by ? "<br>" + esc(o.by) : "") + (o.genres.length ? "<br>" + esc(o.genres.map(T1).join(", ")) : "") + "</p></div></div>"
-      + '<h2 class="sub">' + T("Status") + '</h2><div class="seg" role="group" aria-label="' + T("Status") + '">' + STATES.map(function (s) { return '<button type="button"' + EN + ' aria-pressed="' + (s === o.state) + '" data-do="state" data-id="' + id + '" data-v="' + s + '">' + T(s) + "</button>"; }).join("") + "</div>"
+      + rankLine(o) + '<h2 class="sub">' + T("Status") + '</h2><div class="seg" role="group" aria-label="' + T("Status") + '">' + STATES.map(function (s) { return '<button type="button"' + EN + ' aria-pressed="' + (s === o.state) + '" data-do="state" data-id="' + id + '" data-v="' + s + '">' + T(s) + "</button>"; }).join("") + "</div>"
       + (UNIT[o.kind] ? "<h2 class=\"sub\">" + T("Fortschritt") + "</h2><div class=\"steps\">"
         + '<button type="button" class="round" aria-label="' + T("Eins zurück") + '" data-do="step" data-id="' + id + '" data-v="-1">' + icon("minus") + "</button><label>" + T(UNIT[o.kind])
         + ' <input type="number" inputmode="numeric" min="0" value="' + o.now + '" data-change="now" data-id="' + id + '">' + (o.total ? " " + T("von {0}", o.total) : "") + "</label>"
@@ -690,7 +706,7 @@
   var trail = [], places = {}; // besuchte Seiten und wie weit dort gescrollt war
   function name(p) {
     var part = p.split("/"), o = part[0] === "t" ? Store.get(part[1]) : part[0] === "p" ? findPerson(part[1]) : null;
-    return o ? o.title || o.name : T(part[0] === "k" ? MANY[part[1]] : { alle: T("Alle Medien"), neu: T("Titel hinzufügen"), personen: T("Personen"), neues: T("Neues"), heute: T("Was heute?"), jahr: T("Jahresrückblick"), mehr: T("Einstellungen") }[p] || "");
+    return o ? o.title || o.name : T(part[0] === "k" ? MANY[part[1]] : { alle: T("Alle Medien"), favoriten: T("Favoriten"), neu: T("Titel hinzufügen"), personen: T("Personen"), neues: T("Neues"), heute: T("Was heute?"), jahr: T("Jahresrückblick"), mehr: T("Einstellungen") }[p] || "");
   }
   // Nach dem Neuzeichnen steht der Fokus wieder auf demselben Knopf, wichtig für VoiceOver und Tastatur.
   function focused() {
@@ -735,6 +751,7 @@
     else if (part[0] === "k" && MANY[part[1]]) $main.innerHTML = pageKind(part[1]);
     else if (part[0] === "t") { $main.innerHTML = pageTitle(part[1]); loadInfo(part[1]); loadEpisodes(part[1]); loadManga(part[1]); loadCast(part[1]); }
     else if (part[0] === "p") { $main.innerHTML = pagePerson(part[1]); loadPerson(part[1]); }
+    else if (p === "favoriten") $main.innerHTML = pageFavorites();
     else if (p === "personen") { $main.innerHTML = pagePeople(); drawPeople(); }
     else if (p === "neues") { $main.innerHTML = pageNews(); loadNews(); }
     else if (p === "heute") $main.innerHTML = pageToday();
@@ -826,13 +843,20 @@
       if (v === "Completed") finished(o);
     },
     rate: function (b, id, v) { if (!Store.update(id, { rating: Store.get(id).rating === Number(v) ? 0 : Number(v) })) full(); draw(true); },
-    ranked: function (b, id) { 
-      var o = Store.get(id);
-      if (!o.rank && Store.ranked(o.kind).length >= 50) return toast(T("Die Rangliste ist voll, sie hat 50 Plätze."), T("Zur Rangliste"), function () { location.hash = link("k/" + o.kind); });
-      Store.setRank(id, !o.rank);
-      o = Store.get(id);
+    fav: function (b, id) {
+      var o = Store.update(id, { fav: !Store.get(id).fav });
+      if (!o) return full();
       draw(true);
-      if (o.rank) toast(T("Platz {0} in der Rangliste", o.rank), T("Zur Rangliste"), function () { location.hash = link("k/" + o.kind); });
+      if (o.fav) toast(T("{0} ist bei deinen Favoriten.", o.title), T("Zu den Favoriten"), function () { location.hash = link("favoriten"); });
+    },
+    ranked: function (b, id) {
+      var o = Store.get(id), was = o.rank;
+      function go() { location.hash = link("k/" + o.kind); }
+      if (!was && Store.ranked(o.kind).length >= 50) return toast(T("Die Rangliste ist voll, sie hat 50 Plätze."), T("Zur Rangliste"), go);
+      Store.setRank(id, !was);
+      draw(true);
+      if (was) toast(T("{0} steht nicht mehr in der Rangliste.", o.title), T("Rückgängig"), function () { Store.setRank(id, true); Store.placeRank(id, was); draw(true); });
+      else toast(T("Platz {0} in der Rangliste", Store.get(id).rank), path() === "k/" + o.kind ? "" : T("Zur Rangliste"), go);
     },
     rank: function (b, id, v) { Store.moveRank(id, Number(v)); draw(true); },
     ranks: function (b, id, v) { view.ranks[v] = !view.ranks[v]; draw(true); },
@@ -979,6 +1003,7 @@
       Own.read(t.files[0]).then(function (data) { view.picture = { id: id, data: data }; drawPicture(id); say(T("Bild ausgewählt")); },
         function () { t.value = ""; toast(T("Dieses Bild ließ sich nicht lesen. Nimm ein anderes, zum Beispiel ein Foto oder Bildschirmfoto.")); });
     }
+    else if (what === "rank-add" && t.value) actions.ranked(t, t.value);
     else if (what === "place") {
       Store.placeRank(id, Number(t.value));
       draw(true);

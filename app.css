@@ -313,3 +313,14 @@ html:not([data-text]) .rank li:nth-child(-n+3) a strong { display: -webkit-box; 
 .kindtiles a:active { background: var(--press); }
 html[data-contrast=more] .kindtiles a { box-shadow: inset 0 0 0 1px var(--edge); }
 @media (max-width: 719px) { .kindtiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } html[data-text] .kindtiles { grid-template-columns: minmax(0, 1fr); } }
+.kindtiles .favs { grid-column: 1 / -1; min-height: 60px; }
+.kindtiles .favs .blank { height: 44px; color: var(--red); }
+.favs .blank .i { fill: currentColor; }
+.rankline { display: flex; align-items: center; flex-wrap: wrap; margin-top: 18px; }
+.rankline .plain .i { width: 1.125rem; height: 1.125rem; margin-right: 8px; }
+.rankline a.more { margin-right: 22px; }
+.quietly { color: var(--soft); font-weight: 500; }
+.rankpick { display: block; margin: 0 0 30px; }
+.rankpick select { width: 100%; max-width: 620px; font-weight: 600; }
+.quiet + .rankpick { margin-top: 12px; }
+@media (max-width: 359px) { html:not([data-text]) .rank li:nth-child(-n+3) .moves { display: block; } html:not([data-text]) .rank li:nth-child(-n+3) .moves .round + .round { margin: 8px 0 0; } }

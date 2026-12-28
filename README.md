@@ -31,7 +31,8 @@ Eine App für Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Du samm
 
 - **Titel hinzufügen:** Tippe auf „Titel hinzufügen“ (auf dem Handy „Hinzufügen“), such nach dem Namen und tippe auf das Plus. Was die Suche nicht findet, trägst du unter „Von Hand eintragen“ ein.
 - **Fortschritt:** Öffne einen Titel und tippe nach jeder Folge auf „Folge gesehen“. Bei Serien und Anime kannst du auch in der Liste „Staffeln und Folgen“ abhaken. Tippe auf eine Folge, um zu lesen, worum es geht.
-- **Rangliste:** Tippe oben rechts bei einem Titel auf das Herz. Er steht dann in der Rangliste seiner Kategorie, mit bis zu 50 Plätzen. Tippe auf dem Start auf die Kategorie und verschiebe ihn mit den Pfeilen oder über die Platznummer.
+- **Favoriten:** Tippe oben rechts bei einem Titel oder einer Person auf das Herz. Alle Favoriten stehen auf dem Start unter „Favoriten“.
+- **Rangliste:** Jede Kategorie hat eine Top-Liste mit bis zu 50 Plätzen. Tippe beim Titel auf „In die Rangliste“ oder auf der Seite der Kategorie auf „Titel aufnehmen“. Verschiebe Titel mit den Pfeilen oder über die Platznummer.
 - **Eigenes Bild:** Öffne bei einem Titel „Angaben ändern“ und wähle ein Bild von deinem Gerät.
 - **Sprache:** Stellst du unter „Einstellungen“ (auf dem Handy „Mehr“) ein.
 - **Personen:** Suche Schauspieler, Regisseure, Autoren und Mangaka und füge ihre Titel hinzu. Auf dem Handy unter „Mehr“.
@@ -67,7 +68,8 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 
 - **Add a title:** Tap "Add a title" (just "Add" on phones), search for the name and tap the plus. If the search doesn't find it, enter it yourself by hand.
 - **Progress:** Open a title and tap "Watched an episode" after each episode. For series and anime you can also tick off episodes in the list "Seasons and episodes" and tap an episode to read what it is about.
-- **Ranking:** Tap the heart at the top right of a title. It then appears in the ranking of its category, with up to 50 places. Tap the category on the home page and move the title with the arrows or by its number.
+- **Favorites:** Tap the heart at the top right of a title or person. All favorites are on the home page under "Favorites".
+- **Ranking:** Every category has a top list with up to 50 places. Tap "Add to ranking" on a title, or "Add a title" on the category page. Move titles with the arrows or by their number.
 - **Your own picture:** Open "Edit details" on a title and choose a picture from your device.
 - **Language:** Choose it in the settings ("More" on phones).
 - **People:** Search for actors, directors, authors and manga artists and add their titles. On phones, it's under "More".
