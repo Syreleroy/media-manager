@@ -353,7 +353,7 @@ var Sources = (function () {
       genres: mangaGenres(m.genres), text: plain(m.description) };
   }
   function mangas(q) {
-    return getJson("https://api.mangabaka.org/v1/series/search?limit=25&q=" + encodeURIComponent(q)).then(function (d) {
+    return getJson("https://api.mangabaka.org/v1/series/search?limit=15&q=" + encodeURIComponent(q)).then(function (d) {
       return list(d.data).filter(function (m) { return /^(manga|manhwa|manhua|oel)$/.test(m.type) && m.content_rating !== "pornographic" && !/^unknown title/i.test(m.title); }).map(fromManga);
     });
   }
@@ -457,18 +457,22 @@ var Sources = (function () {
       return out;
     }, function () { return {}; });
   }
-  function person(id) {
+  function person(id, early) { // "early" bekommt Angaben und Titel, sobald sie da sind. Text und Cover folgen.
     var facts = ask("SELECT ?pLabel ?pDescription (SAMPLE(?i) AS ?img) (MIN(?b) AS ?born) (MIN(?d) AS ?died) (SAMPLE(?n) AS ?page) WHERE { VALUES ?p { wd:" + id + " } OPTIONAL { ?p wdt:P18 ?i } "
       + "OPTIONAL { ?p p:P569/psv:P569 [ wikibase:timeValue ?b; wikibase:timePrecision 11 ] } OPTIONAL { ?p wdt:P570 ?d } "
       + "OPTIONAL { ?a schema:about ?p; schema:isPartOf <https://" + LANG + ".wikipedia.org/>; schema:name ?n } " + LABEL + "} GROUP BY ?p ?pLabel ?pDescription").then(function (r) {
       var x = r[0] || {}, out = { id: id, name: x.pLabel || "", role: x.pDescription || "", photo: file(x.img), born: day(x.born), died: day(x.died), about: "", aboutLink: "" };
-      var text = !x.page ? Promise.resolve() : article(x.page).then(function (a) { out.about = a.about; out.aboutLink = a.aboutLink; }, function () {});
-      return Promise.all([text, covers(out.name, out.born)]).then(function (both) { return { out: out, covers: both[1] }; });
+      var text = !x.page ? Promise.resolve({}) : article(x.page).catch(function () { return {}; });
+      return { out: out, text: text, covers: covers(out.name, out.born) };
     });
     return Promise.all([facts, works(id)]).then(function (r) {
       var out = r[0].out;
-      out.works = r[1].map(function (h) { var c = r[0].covers[h.src]; return c ? Object.assign({}, h, { cover: c.cover, show: c.show, kind: c.kind }) : h; });
-      return out;
+      out.works = r[1];
+      if (early && out.name) early(out);
+      return Promise.all([r[0].text, r[0].covers]).then(function (both) {
+        return Object.assign({}, out, { about: both[0].about || "", aboutLink: both[0].aboutLink || "",
+          works: out.works.map(function (h) { var c = both[1][h.src]; return c ? Object.assign({}, h, { cover: c.cover, show: c.show, kind: c.kind }) : h; }) });
+      });
     });
   }
 

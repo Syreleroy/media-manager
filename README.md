@@ -80,7 +80,7 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 
 - Serien und Anime / Series and anime: [TVmaze](https://www.tvmaze.com/api), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), auch in / also in `beliebt.js`
 - Manga: [MangaBaka](https://mangabaka.org), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), mit Daten von / with data from AniList, Anime-Planet, Kitsu, MangaUpdates, MyAnimeList, Shikimori, auch in / also in `beliebt.js`
-- Filme, Podcasts, Spiele, Personen, Filmstarts / Movies, podcasts, games, people, release dates: [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing), CC0
+- Filme, Podcasts, Spiele, Personen, Filmstarts / Movies, podcasts, games, people, release dates: [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing), CC0, auch in / also in `personen.js`
 - Schriftzüge für Filme und Spiele / Title logos for movies and games: [Wikimedia Commons](https://commons.wikimedia.org), Lizenz je Datei / license per file
 - Fotos von Personen / Photos of people: [Wikimedia Commons](https://commons.wikimedia.org), Lizenz je Datei / license per file
 - Bücher mit Cover / Books with covers: [Open Library](https://openlibrary.org)

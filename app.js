@@ -366,12 +366,16 @@
     });
     drawHits();
   }
+  function list(kind) { var r = view.hits[kind + "|"]; return r && r.list || []; }
   function drawHits() {
     var box = document.getElementById("hits"), q = view.q.trim();
     if (!box) return;
     var parts = (view.kind ? [view.kind] : KINDS).filter(function (k) { return Sources.search[k]; }).map(function (k) {
       var r = view.hits[k + "|" + q.toLowerCase()] || { wait: true }, head = "<h2>" + (q ? T(MANY[k]) : T("Beliebt: {0}", T(MANY[k]))) + "</h2>";
-      if (r.wait) return head + ghosts(view.kind ? 6 : 2);
+      if (r.wait) { // Bekannte Titel liegen in der App, die übrigen kommen gleich dazu
+        var near = q.length > 1 ? list(k).filter(function (h) { return (" " + fold(h.title)).indexOf(" " + fold(q)) >= 0; }).slice(0, 4) : [];
+        return head + (near.length ? '<div class="hits">' + near.map(hit).join("") + "</div>" : "") + ghosts(view.kind ? 6 : near.length ? 1 : 2);
+      }
       if (r.error) return head + '<p class="quiet">' + T("{0} lassen sich gerade nicht laden.", T(MANY[k])) + ' <button type="button" class="more" data-do="again">' + T("Noch einmal versuchen") + '</button></p>';
       if (!r.list.length && !q) return view.kind ? '<p class="quiet">' + T("Gib oben einen Namen ein, um {0} zu suchen.", T(MANY[k])) + "</p>" : "";
       if (!r.list.length) return view.kind ? head + '<p class="quiet">' + T("Nichts gefunden. Prüfe die Schreibweise oder trag den Titel von Hand ein.") + '</p>' : "";
@@ -414,7 +418,26 @@
   function findPerson(id) {
     var known = persons[id] && persons[id].name ? persons[id] : null;
     if (known) return known;
-    return Store.person(id) || (view.people || []).concat(BELIEBT.Person || []).filter(function (p) { return p.id === id; })[0];
+    return Store.person(id) || (view.people || []).concat(BELIEBT.Person || [], famous()).filter(function (p) { return p.id === id; })[0];
+  }
+  // Bekannte Personen liegen in der App und erscheinen beim Tippen sofort. Alle anderen kommen aus dem Internet dazu.
+  var JOB = { a: "Schauspiel", v: "Stimme", r: "Regie", g: "Geschrieben", m: "Manga" }, stars = null;
+  function fold(t) { return String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss").replace(/ı/g, "i"); }
+  function famous() {
+    if (!stars) stars = (window.PERSONEN || "").split("\n").filter(Boolean).map(function (l) {
+      var p = l.split("|");
+      return { id: p[0], name: p[1], photo: p[2], role: p[3].split("").map(function (c) { return JOB[c]; }).join(", "), key: " " + fold(p[1]).replace(/[^0-9a-z\u00df-\uffff]+/g, " ") };
+    });
+    return stars;
+  }
+  function nearPeople(q) {
+    var words = fold(q).replace(/[^0-9a-z\u00df-\uffff]+/g, " ").trim().split(" "), seen = {}, all = Store.people().concat(BELIEBT.Person || []);
+    Store.all().forEach(function (o) { all = all.concat(o.cast); });
+    return all.concat(famous()).filter(function (p) {
+      if (seen[p.id]) return false;
+      var key = p.key || " " + fold(p.name).replace(/[^0-9a-z\u00df-\uffff]+/g, " ");
+      return words[0] && words.every(function (w) { return key.indexOf(" " + w) >= 0; }) && (seen[p.id] = true);
+    }).slice(0, 24);
   }
   function pagePeople() {
     return '<h1>' + T("Personen") + '</h1><label class="search">' + icon("search") + '<input type="search" id="who" placeholder="' + T("Person suchen") + '" aria-label="' + T("Person suchen") + '" autocomplete="off" autocorrect="off" enterkeyhint="search" value="' + esc(view.who || "") + '"></label><div id="people"></div>';
@@ -424,22 +447,34 @@
     var box = document.getElementById("people"), q = (view.who || "").trim(), mine = Store.people();
     if (!box) return;
     if (q.length > 1) {
-      box.innerHTML = view.whoState === "wait" ? '<p class="quiet">' + T("Wird gesucht…") + '</p>'
-        : view.whoState === "error" ? '<p class="quiet">' + T("Die Suche geht gerade nicht. Prüfe die Internetverbindung und tippe den Namen noch einmal ein.") + '</p>'
-        : view.people && view.people.length ? faces(view.people) : '<p class="quiet">' + T("Niemanden gefunden. Prüfe die Schreibweise.") + '</p>';
+      var note = view.whoState === "wait" ? T("Wird gesucht…") : view.whoState === "error" ? T("Die Suche geht gerade nicht. Prüfe die Internetverbindung und tippe den Namen noch einmal ein.")
+        : view.people.length ? "" : T("Niemanden gefunden. Prüfe die Schreibweise.");
+      box.innerHTML = (view.people.length ? faces(view.people) : "") + (note ? '<p class="quiet">' + note + "</p>" : "");
       return;
     }
     box.innerHTML = "<h2>" + T("Meine Personen") + "</h2>" + (mine.length ? faces(mine) : '<p class="quiet">' + T("Tippe auf einer Personenseite auf das Herz, dann steht sie hier.") + '</p>')
       + "<h2>" + T("Bekannte Personen") + "</h2>" + faces(BELIEBT.Person);
   }
-  var whoTurn = 0;
+  var whoTurn = 0, whoDone = {}, whoTimer;
   function findPeople() {
-    var mine = ++whoTurn, q = view.who.trim();
+    var mine = ++whoTurn, q = view.who.trim(), key = fold(q), near = q.length < 2 ? [] : nearPeople(q);
+    clearTimeout(whoTimer);
+    function done(more) { // was schon dasteht, bleibt an seinem Platz
+      var seen = {};
+      near.forEach(function (p) { seen[p.id] = 1; });
+      view.people = near.concat(more.filter(function (p) { return !seen[p.id]; }));
+      view.whoState = "";
+      say(amount(view.people.length, "Treffer", "Treffer"));
+    }
+    view.people = near;
     if (q.length < 2) return drawPeople();
+    if (whoDone[key]) { done(whoDone[key]); return drawPeople(); }
     view.whoState = "wait";
     drawPeople();
-    Sources.people(q).then(function (r) { if (mine === whoTurn) { view.people = r; view.whoState = ""; } }, function () { if (mine === whoTurn) view.whoState = "error"; })
-      .then(function () { if (mine === whoTurn) drawPeople(); });
+    whoTimer = setTimeout(function () {
+      Sources.people(q).then(function (r) { whoDone[key] = r; if (mine === whoTurn) done(r); }, function () { if (mine === whoTurn) view.whoState = "error"; })
+        .then(function () { if (mine === whoTurn) drawPeople(); });
+    }, 350);
   }
   function pagePerson(id) {
     var p = findPerson(id), got = persons[id], html = '<div class="one wide"><button type="button" class="back" data-do="back">' + icon("back") + T("Zurück") + "</button>";
@@ -458,12 +493,18 @@
   function loadPerson(id) {
     if (persons[id] || !/^Q\d+$/.test(id)) return;
     persons[id] = { wait: true };
-    Sources.person(id).then(function (p) {
+    function show(p) {
       if (!p.name) throw new Error("Unbekannt");
       p.works.forEach(function (w) { w.extra = w.roles.map(T1).join(", "); });
       persons[id] = p;
       view.hits["person|" + id] = { list: p.works };
-    }).catch(function () { persons[id] = { error: true }; }).then(function () { if (path() === "p/" + id) draw(true); });
+      if (path() === "p/" + id) draw(true);
+    }
+    Sources.person(id, show).then(show).catch(function () {
+      if (persons[id].name) return; // das Wichtigste steht schon da
+      persons[id] = { error: true };
+      if (path() === "p/" + id) draw(true);
+    });
   }
 
   // ---------- Neues ----------
@@ -919,13 +960,13 @@
   document.addEventListener("input", function (e) {
     var t = e.target;
     if (t.id === "find") { view.find = t.value; drawFound(); }
-    else if (t.id === "who") { view.who = t.value; clearTimeout(timer); timer = setTimeout(findPeople, 500); }
+    else if (t.id === "who") { view.who = t.value; findPeople(); }
     else if (t.id === "q") {
       view.q = t.value;
       var name = document.querySelector(".hand [name=title]");
       if (name) name.value = view.q;
       clearTimeout(timer);
-      timer = setTimeout(search, 500);
+      timer = setTimeout(search, 300);
     } else if (t.getAttribute("data-type") === "note") { if (!Store.update(t.getAttribute("data-id"), { note: t.value })) full(); }
   });
   // „Suchen“ auf der Tastatur blendet sie aus, damit man die Treffer sieht.

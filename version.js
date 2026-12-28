@@ -1,7 +1,7 @@
-var VERSION = {"nr": "1.10", "neu": ["Neue Manga-Kapitel stehen jetzt unter „Neues“"], "in": {
-  "en": ["New manga chapters now show up under What’s new"],
-  "fr": ["Les nouveaux chapitres de manga sont dans Actualités"],
-  "es": ["Los nuevos capítulos de manga están en Novedades"],
-  "it": ["I nuovi capitoli manga sono in Novità"],
-  "tr": ["Yeni manga bölümleri artık Yenilikler sayfasında"]
+var VERSION = {"nr": "1.11", "neu": ["Die Suche ist schneller, bekannte Personen erscheinen sofort"], "in": {
+  "en": ["Faster search, well-known people appear instantly"],
+  "fr": ["Recherche plus rapide, les personnes connues apparaissent aussitôt"],
+  "es": ["Búsqueda más rápida, la gente conocida aparece al instante"],
+  "it": ["Ricerca più veloce, le persone note appaiono subito"],
+  "tr": ["Arama daha hızlı, ünlü kişiler hemen görünür"]
 }};
