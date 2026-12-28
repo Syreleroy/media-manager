@@ -93,12 +93,24 @@ select{padding-right:30px;background:var(--bg) url("data:image/svg+xml,%3Csvg xm
 .hit>div:nth-child(2){flex:1;min-width:0;margin:0 12px 0 14px}
 .round{width:44px;height:44px;border-radius:50%;background:var(--fill);display:flex;align-items:center;justify-content:center;flex:none}
 .round.on{background:var(--ink);color:var(--on)}
-.rank{list-style:none;margin:0 0 30px;padding:0;max-width:620px}
-.rank li{display:flex;align-items:center;padding:8px 0;border-bottom:1px solid var(--thin)}
-.rank li>b{width:32px;font-size:1.25rem}
+/* Rangliste: Platz 1 bis 3 groß nebeneinander, der Rest als Zeilen */
+.rank{list-style:none;margin:0 0 30px;padding:0;max-width:620px;display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(0,1fr);grid-column-gap:12px;align-items:end}
+.rank li{grid-column:1/-1;display:flex;align-items:center;padding:8px 0;border-bottom:1px solid var(--thin)}
 .rank a{flex:1;min-width:0;display:flex;align-items:center}
-.rank strong{margin:0 12px 0 14px}
-.rank .round{margin-left:8px}
+.rank a strong{flex:1;min-width:0;margin:0 12px 0 14px}
+.rank b{color:var(--red);font-size:1.25rem;font-weight:800;margin-right:5px}
+.rank .cover b{color:#fff}
+.rank .place{width:58px;flex:none;margin-right:10px;padding:8px 20px 8px 9px;background-position:right 3px center;background-size:15px;color:var(--red);font-size:1.0625rem;font-weight:800}
+html[data-text] .rank .place{width:4.2rem}
+.ranks{margin:-18px 0 26px}
+.moves{display:flex;flex:none}
+.moves .round+.round{margin-left:8px}
+.kindtiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));grid-gap:10px;margin-bottom:34px}
+.kindtiles a{display:flex;align-items:center;min-width:0;min-height:76px;padding:8px 10px 8px 8px;border-radius:11px;background:var(--fill)}
+.kindtiles strong{flex:1;min-width:0;margin:0 6px 0 12px}
+.kindtiles a>.i{width:17px;height:17px;color:var(--soft)}
+.kindtiles .cover.tiny{width:40px}
+.blank{width:40px;height:60px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--soft)}
 
 .one{max-width:620px}
 .back{display:flex;align-items:center;min-height:44px;margin:-10px 0 10px -5px;font-weight:500;color:var(--soft)}
@@ -285,3 +297,19 @@ html[data-contrast=more] :focus-visible { outline-color: var(--ink); }
 @media (max-width: 359px) { nav { padding-left: 0; padding-right: 0; } nav a, nav .phone, html[data-text] nav a, html[data-text] nav .phone { font-size: 10.5px; padding: 0; } }
 h1, h2 { -webkit-hyphens: auto; hyphens: auto; }
 @media (max-width: 719px) { html[data-text=huge] h1 { font-size: 1.4rem; } html[data-text=huge] h2:not(.sub) { font-size: 1.2rem; } }
+.picture { display: flex; align-items: flex-start; margin: 22px 0 18px; max-width: 480px; }
+.picture .cover { flex: none; margin-right: 16px; }
+.picture > div:last-child { flex: 1; min-width: 0; }
+.picture strong, .picture .quiet { display: block; }
+.picture .quiet { font-size: .875rem; }
+form .picture .file { display: inline-flex; margin: 8px 10px 8px 0; font-weight: 600; }
+form .picture .file input { margin: 0; min-height: 0; padding: 0; font-size: 60px; }
+html:not([data-text]) .rank li:nth-child(-n+3) { grid-column: auto; display: block; border: 0; padding: 0 0 12px; }
+html:not([data-text]) .rank li:nth-child(-n+3) a { display: block; }
+html:not([data-text]) .rank li:nth-child(-n+3) .cover { width: auto; border-radius: 8px; }
+html:not([data-text]) .rank li:nth-child(-n+3) .cover b { display: block; font-size: 14px; margin: 0; }
+html:not([data-text]) .rank li:nth-child(-n+3) .cover .i { top: 10px; left: 9px; margin: 0; }
+html:not([data-text]) .rank li:nth-child(-n+3) a strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; height: 3.1rem; margin: 8px 0 6px; font-size: .9375rem; line-height: 1.5rem; }
+.kindtiles a:active { background: var(--press); }
+html[data-contrast=more] .kindtiles a { box-shadow: inset 0 0 0 1px var(--edge); }
+@media (max-width: 719px) { .kindtiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } html[data-text] .kindtiles { grid-template-columns: minmax(0, 1fr); } }

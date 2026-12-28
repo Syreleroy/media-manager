@@ -21,7 +21,7 @@ var Store = (function () {
       genres: (Array.isArray(o.genres) ? o.genres : []).map(function (g) { return text(g, 40); }).filter(Boolean).slice(0, 12),
       minutes: count(o.minutes), text: text(o.text, 2000), where: text(o.where, 200), state: state,
       now: count(o.now) || 0, total: count(o.total), seasons: count(o.seasons), volumes: count(o.volumes), show: count(o.show), run: text(o.run, 20), rating: Math.min(count(o.rating) || 0, 10), rank: count(o.rank),
-      logo: text(o.logo, 250), about: text(o.about, 2000), aboutLink: web(o.aboutLink), checked: Number(o.checked) || 0,
+      logo: text(o.logo, 250), about: text(o.about, 2000), lang: text(o.lang, 5), aboutLink: web(o.aboutLink), checked: Number(o.checked) || 0,
       scores: (Array.isArray(o.scores) ? o.scores : []).filter(function (s) { return s && s.by && s.value; }).slice(0, 6)
         .map(function (s) { return { by: text(s.by, 40), value: text(s.value, 40), at: text(s.at, 20) }; }),
       cast: (Array.isArray(o.cast) ? o.cast : []).map(cleanPerson).filter(Boolean).slice(0, 16),
@@ -129,6 +129,12 @@ var Store = (function () {
     tidyRanks();
     save();
   }
+  function placeRank(id, place) {
+    var item = get(id), all = ranked(item.kind).filter(function (i) { return i !== item; });
+    all.splice(place - 1, 0, item);
+    all.forEach(function (i, n) { if (i.rank !== n + 1) { i.rank = n + 1; i.changed = Date.now(); } });
+    save();
+  }
   function moveRank(id, by) {
     var item = get(id), all = ranked(item.kind), other = all[all.indexOf(item) + by];
     if (!other) return;
@@ -149,8 +155,8 @@ var Store = (function () {
     return false;
   }
 
-  function backupText() {
-    return JSON.stringify({ app: "media-manager", version: 1, saved: today(), items: items, people: people }, null, 1);
+  function backupText(pictures) {
+    return JSON.stringify(Object.assign({ app: "media-manager", version: 1, saved: today(), items: items, people: people }, pictures ? { pictures: pictures } : {}), null, 1);
   }
   function markBackup() { meta.backup = today(); save(); }
   // Ergänzt neue Titel. Gibt es einen Titel schon, bleibt die zuletzt geänderte Fassung.
@@ -198,7 +204,7 @@ var Store = (function () {
 
   load();
   return { all: function () { return items; }, get: get, bySrc: bySrc, add: add, update: update, setInfo: setInfo, step: step, remove: remove, restore: restore,
-    ranked: ranked, setRank: setRank, moveRank: moveRank, backupText: backupText, importText: importText, markBackup: markBackup,
+    ranked: ranked, setRank: setRank, moveRank: moveRank, placeRank: placeRank, backupText: backupText, importText: importText, markBackup: markBackup,
     lastBackup: function () { return meta.backup; }, today: today, reload: load, sync: sync,
     people: function () { return people; }, person: person, keepPerson: keepPerson,
     onSave: function (f) { listener = f; loose = true; } };

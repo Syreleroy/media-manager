@@ -6,7 +6,7 @@
 
 ## Deutsch
 
-Eine App für Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Du sammelst Titel auf einer Watchlist, zählst Folgen mit, vergibst Sterne und sammelst Favoriten. Die App ist kostenlos und braucht kein Konto.
+Eine App für Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Du sammelst Titel auf einer Watchlist, zählst Folgen mit, vergibst Sterne und führst für jede Kategorie eine Rangliste. Die App ist kostenlos, braucht kein Konto und spricht Deutsch, Englisch, Französisch, Spanisch, Italienisch und Türkisch.
 
 ### Installieren
 
@@ -31,7 +31,9 @@ Eine App für Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Du samm
 
 - **Titel hinzufügen:** Tippe auf „Titel hinzufügen“ (auf dem Handy „Hinzufügen“), such nach dem Namen und tippe auf das Plus. Was die Suche nicht findet, trägst du unter „Von Hand eintragen“ ein.
 - **Fortschritt:** Öffne einen Titel und tippe nach jeder Folge auf „Folge gesehen“. Bei Serien und Anime kannst du auch in der Liste „Staffeln und Folgen“ abhaken. Tippe auf eine Folge, um zu lesen, worum es geht.
-- **Favoriten:** Tippe oben rechts bei einem Titel oder einer Person auf das Herz.
+- **Rangliste:** Tippe oben rechts bei einem Titel auf das Herz. Er steht dann in der Rangliste seiner Kategorie, mit bis zu 50 Plätzen. Tippe auf dem Start auf die Kategorie und verschiebe ihn mit den Pfeilen oder über die Platznummer.
+- **Eigenes Bild:** Öffne bei einem Titel „Angaben ändern“ und wähle ein Bild von deinem Gerät.
+- **Sprache:** Stellst du unter „Einstellungen“ (auf dem Handy „Mehr“) ein.
 - **Personen:** Suche Schauspieler, Regisseure, Autoren und Mangaka und füge ihre Titel hinzu. Auf dem Handy unter „Mehr“.
 - **Neues** zeigt neue Folgen und Filmstarts zu deinen Titeln, was gerade läuft und neue Kinofilme.
 - **Was heute?** schlägt dir einen Titel von deiner Watchlist vor. Auf dem Handy unter „Mehr“.
@@ -40,7 +42,7 @@ Eine App für Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Du samm
 
 ## English
 
-An app for movies, series, anime, manga, books, podcasts and games. Keep a watchlist, track episodes, give ratings and collect favourites. The app is free and needs no account. Its menus are in German, so the German button names are given below.
+An app for movies, series, anime, manga, books, podcasts and games. Keep a watchlist, track episodes, give ratings and keep a ranking for each category. The app is free, needs no account and speaks English, German, French, Spanish, Italian and Turkish.
 
 ### Install
 
@@ -63,14 +65,16 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 
 ### Use
 
-- **Add a title:** Tap "Titel hinzufügen" (Add title, just "Hinzufügen" on phones), search for the name and tap the plus. If the search doesn't find it, enter it yourself under "Von Hand eintragen" (Enter by hand).
-- **Progress:** Open a title and tap "Folge gesehen" (Episode watched) after each episode. For series and anime you can also tick off episodes in the list "Staffeln und Folgen" (Seasons and episodes) and tap an episode to read what it is about.
-- **Favourites:** Tap the heart at the top right of a title or person.
-- **Personen** (People): Search for actors, directors, authors and manga artists and add their titles. On phones, it's under "Mehr" (More).
-- **Neues** (News) shows new episodes and movie releases for your titles, what is airing now and new movies in German cinemas.
-- **Was heute?** (What today?) suggests a title from your watchlist. On phones, it's under "Mehr" (More).
-- **Backup:** Your titles are stored only on your device. Save a backup file now and then under "Einstellungen" (Settings, called "Mehr" on phones). Use it to restore your titles or move them to another device.
-- **Updates:** When there is a new version, the app says so at the top. Tap "Aktualisieren" (Update). Your titles are kept.
+- **Add a title:** Tap "Add a title" (just "Add" on phones), search for the name and tap the plus. If the search doesn't find it, enter it yourself by hand.
+- **Progress:** Open a title and tap "Watched an episode" after each episode. For series and anime you can also tick off episodes in the list "Seasons and episodes" and tap an episode to read what it is about.
+- **Ranking:** Tap the heart at the top right of a title. It then appears in the ranking of its category, with up to 50 places. Tap the category on the home page and move the title with the arrows or by its number.
+- **Your own picture:** Open "Edit details" on a title and choose a picture from your device.
+- **Language:** Choose it in the settings ("More" on phones).
+- **People:** Search for actors, directors, authors and manga artists and add their titles. On phones, it's under "More".
+- **What’s new** shows new episodes and movie releases for your titles, what is airing now and new movies in German cinemas.
+- **What today?** suggests a title from your watchlist. On phones, it's under "More".
+- **Backup:** Your titles are stored only on your device. Save a backup file now and then under the settings ("More" on phones). Use it to restore your titles or move them to another device.
+- **Updates:** When there is a new version, the app says so at the top. Tap "Update". Your titles are kept.
 
 ## Quellen / Sources
 

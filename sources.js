@@ -114,13 +114,14 @@ var Sources = (function () {
       var mine = waiting = { ids: [] };
       mine.wait = wait(150).then(function () {
         if (waiting === mine) waiting = null;
-        return getJson(WIKI + "action=wbgetentities&props=labels|descriptions&languages=de&languagefallback=1&ids=" + mine.ids.join("|"));
+        return getJson(WIKI + "action=wbgetentities&props=labels|descriptions&languages=" + (LANG === "de" ? "de" : LANG + "|en") + "&languagefallback=1&ids=" + mine.ids.join("|"));
       }).then(function (d) { return d.entities || {}; });
     }
     ids.forEach(function (i) { if (waiting.ids.indexOf(i) < 0) waiting.ids.push(i); });
     return waiting.wait;
   }
-  function label(e) { return (e && e.labels && e.labels.de && e.labels.de.value) || ""; }
+  function word(all, lang) { var x = all && (all[lang] || all.en || all.de); return x ? x.value : ""; }
+  function label(e) { return word(e && e.labels, LANG); }
   // Woran sich in der Kurzbeschreibung erkennen lässt, was ein Treffer ist, und was ihn ausschließt.
   var ABOUT = {
     Film: [/(^|[\s-])([a-zäöü-]*film|filmdrama|filmkomödie|melodram|thriller)([\s,(]|$)/i, /reihe|serie|series|figur|character|musik|music|album|lied|song|soundtrack|regisseur|director|schauspieler|darsteller|actor|festival|preis|award|gesellschaft|company|studio$|roman |book/i],
@@ -135,7 +136,7 @@ var Sources = (function () {
   var lastNames = { q: null };
   function byName(q) { // Eine Anfrage reicht für alle vier Arten
     if (lastNames.q === q) return lastNames.wait;
-    var load = getJson(WIKI + "action=wbsearchentities&type=item&language=de&uselang=de&limit=50&search=" + encodeURIComponent(q)).then(function (d) { return list(d.search); });
+    var load = getJson(WIKI + "action=wbsearchentities&type=item&language=" + LANG + "&uselang=" + (LANG === "de" ? "de" : "en") + "&limit=50&search=" + encodeURIComponent(q)).then(function (d) { return list(d.search); });
     lastNames = { q: q, wait: load };
     load.catch(function () { if (lastNames.wait === load) lastNames = { q: null }; });
     return load;
@@ -150,7 +151,7 @@ var Sources = (function () {
       return names(ids).then(function (all) {
         return ids.map(function (id) {
           var e = all[id] || {};
-          return wikiHit(kind, id, label(e), (e.descriptions && e.descriptions.de && e.descriptions.de.value) || "");
+          return wikiHit(kind, id, label(e), word(e.descriptions, LANG));
         });
       });
     });
@@ -161,7 +162,16 @@ var Sources = (function () {
       return byName(q).then(function (r) {
         var hits = r.filter(function (x) { return x.label && ABOUT[kind][0].test(x.description || "") && !NEVER.test(x.description) && !ABOUT[kind][1].test(x.description); })
           .map(function (x) { return wikiHit(kind, x.id, x.label, x.description); });
-        return hits.length ? hits : byWords(kind, q);
+        if (!hits.length) return byWords(kind, q);
+        if (LANG === "de" || LANG === "en") return hits;
+        // Gefiltert wird nach der englischen Beschreibung, gezeigt werden Namen in der gewählten Sprache.
+        hits = hits.slice(0, 20);
+        return names(hits.map(function (h) { return h.src.slice(3); })).then(function (all) {
+          return hits.map(function (h) {
+            var e = all[h.src.slice(3)] || {};
+            return Object.assign({}, h, { title: label(e) || h.title, text: word(e.descriptions, LANG) || h.text });
+          });
+        }, function () { return hits; });
       }).then(function (hits) { return hits.sort(function (a, b) { return exact(b) - exact(a); }); }); // genauer Name zuerst
     };
   }
@@ -186,7 +196,7 @@ var Sources = (function () {
       if (hit.kind === "Film" && /^tt\d+$/.test(imdb || "")) out.link = "https://www.imdb.com/title/" + imdb + "/";
       return names(by.concat(kinds)).then(function (all) {
         out.by = by.map(function (i) { return label(all[i]); }).filter(Boolean).join(", ");
-        out.genres = genres(kinds.map(function (i) { return label(all[i]); }));
+        out.genres = genres(kinds.map(function (i) { return LANG === "de" ? label(all[i]) : word(all[i] && all[i].labels, "en"); }));
         return out;
       });
     });
@@ -194,7 +204,7 @@ var Sources = (function () {
 
   // ---------- Open Library ----------
   function openLibrary(q, limit) {
-    return getJson("https://openlibrary.org/search.json?limit=" + limit + "&lang=de&fields=key,title,author_name,first_publish_year,number_of_pages_median,cover_i,subject,editions,editions.title,editions.cover_i&q="
+    return getJson("https://openlibrary.org/search.json?limit=" + limit + "&lang=" + LANG + "&fields=key,title,author_name,first_publish_year,number_of_pages_median,cover_i,subject,editions,editions.title,editions.cover_i&q="
       + encodeURIComponent(q)).then(function (d) {
       return list(d.docs).map(function (m) {
         var german = list(m.editions && m.editions.docs)[0] || {}, art = german.cover_i || m.cover_i;
@@ -218,7 +228,11 @@ var Sources = (function () {
   // Ohne Suchwort kommt eine feste Auswahl aus beliebt.js, ganz ohne Anfrage. Für Podcasts gibt es keine.
   var search = {};
   Object.keys(find).forEach(function (kind) {
-    search[kind] = function (q) { return q ? find[kind](q) : Promise.resolve((window.BELIEBT && BELIEBT[kind]) || []); };
+    search[kind] = function (q) {
+      return q ? find[kind](q) : Promise.resolve(((window.BELIEBT && BELIEBT[kind]) || []).map(function (h) {
+        return LANG === "de" ? h : Object.assign({}, h, { title: NAMES.title(h.src) || h.title, text: NAMES.about(h.src) || h.text });
+      }));
+    };
   });
 
   // Folgen, Genres und Namen kommen erst beim Hinzufügen dazu. Klappt das nicht, bleibt der Treffer, wie er ist.
@@ -279,17 +293,17 @@ var Sources = (function () {
     var cut = t.slice(0, 600), end = cut.lastIndexOf(". ");
     return end > 200 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(" ")) + " …";
   }
-  function article(page) { // Einleitung aus der deutschen Wikipedia
-    return getJson("https://de.wikipedia.org/w/api.php?format=json&origin=*&action=query&prop=extracts&exintro=1&explaintext=1&titles=" + encodeURIComponent(page)).then(function (w) {
+  function article(page) { // Einleitung aus der Wikipedia in der Sprache der App
+    return getJson("https://" + LANG + ".wikipedia.org/w/api.php?format=json&origin=*&action=query&prop=extracts&exintro=1&explaintext=1&titles=" + encodeURIComponent(page)).then(function (w) {
       var pages = (w.query && w.query.pages) || {}, text = plain(list(Object.keys(pages).map(function (k) { return pages[k].extract; }))[0]);
-      return { about: text ? brief(text) : "", aboutLink: "https://de.wikipedia.org/wiki/" + encodeURIComponent(page.replace(/ /g, "_")) };
+      return { about: text ? brief(text) : "", aboutLink: "https://" + LANG + ".wikipedia.org/wiki/" + encodeURIComponent(page.replace(/ /g, "_")) };
     });
   }
   function fromWiki(item) {
     return wikiId(item).then(function (id) {
       if (!id) return {};
-      return getJson(WIKI + "action=wbgetentities&props=claims|sitelinks&sitefilter=dewiki&ids=" + id).then(function (d) {
-        var e = d.entities[id] || {}, page = e.sitelinks && e.sitelinks.dewiki && e.sitelinks.dewiki.title, out = { scores: critics(e.claims), logo: logo(e.claims) };
+      return getJson(WIKI + "action=wbgetentities&props=claims|sitelinks&sitefilter=" + LANG + "wiki&ids=" + id).then(function (d) {
+        var e = d.entities[id] || {}, page = e.sitelinks && e.sitelinks[LANG + "wiki"] && e.sitelinks[LANG + "wiki"].title, out = { scores: critics(e.claims), logo: logo(e.claims) };
         if (!page) return out;
         return article(page).then(function (a) {
           if (a.about) { out.about = a.about; out.aboutLink = a.aboutLink; }
@@ -327,7 +341,7 @@ var Sources = (function () {
   }
   function fromManga(m) {
     var number = function (v) { return Math.floor(Number(v)) || null; }, ani = m.source && m.source.anilist && m.source.anilist.id;
-    var german = list(m.titles).filter(function (t) { return t.language === "de" && t.is_primary; })[0], title = german ? german.title : m.title;
+    var german = list(m.titles).filter(function (t) { return t.language === LANG && t.is_primary; })[0], title = german ? german.title : m.title;
     if (title === title.toUpperCase()) { // "BERSERK" lieber als "Berserk"
       title = list(m.titles).concat({ title: title }).filter(function (t) { return t.title.toLowerCase() === title.toLowerCase(); })
         .sort(function (a, b) { return (a.title === a.title.toUpperCase()) - (b.title === b.title.toUpperCase()); })[0].title;
@@ -369,7 +383,7 @@ var Sources = (function () {
   function tail(uri) { return String(uri || "").split("/").pop(); }
   function file(uri) { try { return decodeURIComponent(tail(uri)); } catch (e) { return ""; } }
   var ORDER = 'hint:Query hint:optimizer "None". '; // in der geschriebenen Reihenfolge auswerten, sonst dauert es ewig
-  var LABEL = 'SERVICE wikibase:label { bd:serviceParam wikibase:language "de,en,mul". } ';
+  var LABEL = 'SERVICE wikibase:label { bd:serviceParam wikibase:language "' + (LANG === "de" ? "de,en,mul" : LANG + ",en,mul,de") + '". } ';
   var FILMS = "VALUES ?t { " + CLASSES.Film.map(function (c) { return "wd:" + c; }).join(" ") + " } ";
   // Schauspiel, Synchronsprechen, Regie, Drehbuch, Schreiben, Manga
   var JOBS = ["Q33999", "Q10800557", "Q10798782", "Q2405480", "Q622807", "Q2526255", "Q3455803", "Q28389", "Q36180", "Q6625963", "Q482980", "Q191633", "Q715301"];
@@ -399,7 +413,7 @@ var Sources = (function () {
     if (!where) return Promise.resolve([]);
     return ask("SELECT ?p ?pLabel ?role ?links (SAMPLE(?i) AS ?img) (SAMPLE(?c) AS ?as) WHERE { " + ORDER + where
       + '{ VALUES (?x ?role) { (wdt:P57 "Regie") (wdt:P170 "Idee") (wdt:P50 "Geschrieben von") (wdt:P58 "Drehbuch") } ?w ?x ?p. } '
-      + 'UNION { VALUES (?s ?v ?role) { (p:P161 ps:P161 "Besetzung") (p:P725 ps:P725 "Stimme") } ?w ?s ?n. ?n ?v ?p. OPTIONAL { ?n pq:P453/rdfs:label ?c. FILTER(LANG(?c) = "de") } } '
+      + 'UNION { VALUES (?s ?v ?role) { (p:P161 ps:P161 "Besetzung") (p:P725 ps:P725 "Stimme") } ?w ?s ?n. ?n ?v ?p. OPTIONAL { ?n pq:P453/rdfs:label ?c. FILTER(LANG(?c) = "' + LANG + '") } } '
       + "?p wikibase:sitelinks ?links. OPTIONAL { ?p wdt:P18 ?i } " + LABEL + "} GROUP BY ?p ?pLabel ?role ?links ORDER BY DESC(?links) LIMIT 60").then(function (r) {
       var seen = {}, makers = [], others = [];
       r.forEach(function (x) { // Wer mehrere Aufgaben hatte, steht nur einmal da
@@ -446,7 +460,7 @@ var Sources = (function () {
   function person(id) {
     var facts = ask("SELECT ?pLabel ?pDescription (SAMPLE(?i) AS ?img) (MIN(?b) AS ?born) (MIN(?d) AS ?died) (SAMPLE(?n) AS ?page) WHERE { VALUES ?p { wd:" + id + " } OPTIONAL { ?p wdt:P18 ?i } "
       + "OPTIONAL { ?p p:P569/psv:P569 [ wikibase:timeValue ?b; wikibase:timePrecision 11 ] } OPTIONAL { ?p wdt:P570 ?d } "
-      + "OPTIONAL { ?a schema:about ?p; schema:isPartOf <https://de.wikipedia.org/>; schema:name ?n } " + LABEL + "} GROUP BY ?p ?pLabel ?pDescription").then(function (r) {
+      + "OPTIONAL { ?a schema:about ?p; schema:isPartOf <https://" + LANG + ".wikipedia.org/>; schema:name ?n } " + LABEL + "} GROUP BY ?p ?pLabel ?pDescription").then(function (r) {
       var x = r[0] || {}, out = { id: id, name: x.pLabel || "", role: x.pDescription || "", photo: file(x.img), born: day(x.born), died: day(x.died), about: "", aboutLink: "" };
       var text = !x.page ? Promise.resolve() : article(x.page).then(function (a) { out.about = a.about; out.aboutLink = a.aboutLink; }, function () {});
       return Promise.all([text, covers(out.name, out.born)]).then(function (both) { return { out: out, covers: both[1] }; });

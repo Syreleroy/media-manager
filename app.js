@@ -4,11 +4,15 @@
   var DID = { Serie: "Folge gesehen", Anime: "Folge gesehen", Podcast: "Folge gehört", Manga: "Kapitel gelesen", Spiel: "Stunde gespielt" };
   var COLORS = ["#38434f", "#27584f", "#6e2328", "#5a4b26", "#35593a", "#85401f", "#4d4a63", "#2d5a78"];
   var $nav = document.getElementById("nav"), $main = document.getElementById("main"), $toast = document.getElementById("toast");
-  var view = { tab: {}, genre: {}, find: "", q: "", kind: "", hits: {}, mood: { kind: "", short: false }, pick: null, year: null, manual: false };
-  var SOURCES = 'Serien und Anime von <a href="https://www.tvmaze.com" target="_blank" rel="noopener">TVmaze</a>, Lizenz <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de" target="_blank" rel="noopener">CC BY-SA 4.0</a>. '
-    + 'Manga von <a href="https://mangabaka.org" target="_blank" rel="noopener">MangaBaka</a> und den dort genannten Seiten AniList, Anime-Planet, Kitsu, MangaUpdates, MyAnimeList und Shikimori. Filme, Podcasts, Spiele und Personen von <a href="https://www.wikidata.org" target="_blank" rel="noopener">Wikidata</a>, Fotos von Wikimedia Commons. Bücher mit Cover von <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>. '
-    + 'Beschreibungen von <a href="https://de.wikipedia.org" target="_blank" rel="noopener">Wikipedia</a>, Lizenz CC BY-SA 4.0. Bewertungen von IMDb, Rotten Tomatoes und Metacritic stehen so in Wikidata und können älter sein. '
-    + "Wikidata hat keine Cover. Bei Filmen, Podcasts und Spielen erscheint der Schriftzug von Wikimedia Commons, wenn es einen gibt. Du kannst unter „Angaben ändern“ selbst eine Bildadresse eintragen.";
+  var view = { ranks: {}, tab: {}, genre: {}, find: "", q: "", kind: "", hits: {}, mood: { kind: "", short: false }, pick: null, year: null, manual: false };
+  var BYSA = '<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.' + LANG + '" target="_blank" rel="noopener">CC BY-SA 4.0</a>';
+  function out(url, name) { return '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + name + "</a>"; }
+  function sources() {
+    return T("Serien und Anime von {0}, Lizenz {1}.", out("https://www.tvmaze.com", "TVmaze"), BYSA) + " " + T("Manga von {0} und den dort genannten Seiten AniList, Anime-Planet, Kitsu, MangaUpdates, MyAnimeList und Shikimori.", out("https://mangabaka.org", "MangaBaka")) + " "
+      + T("Filme, Podcasts, Spiele und Personen von {0}, Fotos von Wikimedia Commons.", out("https://www.wikidata.org", "Wikidata")) + " " + T("Bücher mit Cover von {0}.", out("https://openlibrary.org", "Open Library")) + " "
+      + T("Beschreibungen von {0}, Lizenz {1}.", out("https://" + LANG + ".wikipedia.org", "Wikipedia"), BYSA) + " " + T("Bewertungen von IMDb, Rotten Tomatoes und Metacritic stehen so in Wikidata und können älter sein.") + " "
+      + T("Wikidata hat keine Cover. Bei Filmen, Podcasts und Spielen erscheint der Schriftzug von Wikimedia Commons, wenn es einen gibt. Unter „Angaben ändern“ kannst du ein eigenes Bild hinzufügen.");
+  }
   var demo = window.PRIVATE; // nur in der privaten Fassung bei Claude gesetzt, siehe privat.js
   var standalone = window.navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
   var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -23,8 +27,10 @@
   }
   // Seiten heißen #alle, #k-Film oder #t-<Kennung>.
   function link(to) { return "#" + (to ? to.split("/").map(encodeURIComponent).join("-") : "start"); }
+  var Own = window.Pictures && !demo ? Pictures : null; // eigene Bilder gehen vor
   function cover(o, cls) {
-    var n = 0;
+    var n = 0, own = Own ? Own.get(o.id) : "";
+    if (own) return '<div data-cover-of="' + esc(o.id) + '" data-size="' + (cls || "") + '" class="cover ' + (cls || "") + '"><img src="' + own + '" alt=""></div>';
     for (var i = 0; i < o.title.length; i++) n = (n * 31 + o.title.charCodeAt(i)) % 9973;
     var logo = !o.cover && o.logo && !demo; // ohne Cover hilft der Schriftzug des Titels
     if (logo) return '<div data-cover-of="' + esc(o.id || "") + '" data-size="' + (cls || "") + '" class="cover logo ' + (cls || "") + '" style="background-color:' + COLORS[n % COLORS.length] + '"><b aria-hidden="true">' + esc(o.title) + "</b>" + icon(o.kind)
@@ -37,19 +43,21 @@
   }
   function place(o) {
     if (!UNIT[o.kind]) return "";
-    return UNIT[o.kind] + " " + o.now + (o.total ? " von " + o.total : "");
+    return T(o.total ? "{0} {1} von {2}" : "{0} {1}", T(UNIT[o.kind]), o.now, o.total);
   }
-  function info(o) { return esc(o.kind + (o.year ? ", " + o.year : "")); }
-  function amount(n, one, many) { return n + " " + (n === 1 ? one : many); }
+  function info(o) { return esc(T(o.kind) + (o.year ? ", " + o.year : "")); }
+  function amount(n, one, many) { return T("{0} " + (n === 1 ? one : many), n); }
   function size(o) { // "5 Staffeln, 62 Folgen" oder "43 Bände, 401 Kapitel"
-    if (o.kind === "Manga") return [o.volumes ? amount(o.volumes, "Band", "Bände") : "", o.total ? o.total + " Kapitel" : ""].filter(Boolean).join(", ");
+    if (o.kind === "Manga") return [o.volumes ? amount(o.volumes, "Band", "Bände") : "", o.total ? amount(o.total, "Kapitel", "Kapitel") : ""].filter(Boolean).join(", ");
     if (o.kind !== "Serie" && o.kind !== "Anime") return "";
     return [o.seasons ? amount(o.seasons, "Staffel", "Staffeln") : "", o.total ? amount(o.total, "Folge", "Folgen") : ""].filter(Boolean).join(", ");
   }
+  var EN = LANG === "de" ? ' lang="en"' : ""; // Watchlist und Co. bleiben im Deutschen englisch
+  function T1(x) { return T(x); } // für map, das sonst die Nummer mitgibt
   var RUN = { "läuft": "Läuft noch", fertig: "Abgeschlossen", pausiert: "Pausiert" };
   function tile(o) {
-    return '<a class="tile" href="' + link("t/" + o.id) + '">' + cover(o) + "<strong>" + (o.rank ? '<em class="fav">' + icon("heart") + '<i class="hidden">Favorit: </i></em>' : "") + esc(o.title) + "</strong><span>" + info(o)
-      + (o.rating ? '<em class="score"><i class="hidden">, Bewertung </i>' + icon("star") + o.rating + '<i class="hidden"> von 10</i></em>' : "") + (size(o) ? "<br>" + size(o).replace(/(\d) /g, "$1\u00a0") : "") + "</span></a>";
+    return '<a class="tile" href="' + link("t/" + o.id) + '">' + cover(o) + "<strong>" + (o.rank ? '<em class="fav">' + icon("heart") + '<i class="hidden">' + T("Favorit") + ': </i></em>' : "") + esc(o.title) + "</strong><span>" + info(o)
+      + (o.rating ? '<em class="score"><i class="hidden">, ' + T("Bewertung {0} von 10", o.rating) + '</i>' + icon("star") + '<span aria-hidden="true">' + o.rating + "</span></em>" : "") + (size(o) ? "<br>" + size(o).replace(/(\d) /g, "$1\u00a0") : "") + "</span></a>";
   }
   function chip(label, on, action, value) {
     return '<button type="button" class="chip" aria-pressed="' + !!on + '" data-do="' + action + '" data-v="' + esc(value) + '">' + esc(label) + "</button>";
@@ -63,41 +71,41 @@
       var on = path === to || (to === "" && path === "") || (cls === "phone kinds" && path.indexOf("k/") === 0);
       return '<a class="' + (cls || "") + '" href="' + link(to) + '"' + (on ? ' aria-current="page"' : "") + ">" + icon(ic) + "<span>" + name + "</span></a>";
     }
-    $nav.innerHTML = '<div class="brand">Media Manager</div>' + a("", "home", "Start") + a("alle", "grid", "Alle Medien")
-      + KINDS.map(function (k) { return a("k/" + k, k, MANY[k], "wide"); }).join("") + "<hr>"
-      + a("neu", "plus", "Hinzufügen", "phone add") + (demo ? "" : a("personen", "Person", "Personen", "wide") + a("neues", "bell", "Neues")) + a("heute", "dice", "Was heute?", demo ? "" : "wide") + a("jahr", "trophy", "Jahresrückblick", "wide")
-      + a("mehr", "cog", "Einstellungen", "wide") + a("mehr", "cog", "Mehr", "phone");
+    $nav.innerHTML = '<div class="brand">Media Manager</div>' + a("", "home", T("Start")) + a("alle", "grid", T("Alle Medien"))
+      + KINDS.map(function (k) { return a("k/" + k, k, T(MANY[k]), "wide"); }).join("") + "<hr>"
+      + a("neu", "plus", T("Hinzufügen"), "phone add") + (demo ? "" : a("personen", "Person", T("Personen"), "wide") + a("neues", "bell", T("Neues"))) + a("heute", "dice", T("Was heute?"), demo ? "" : "wide") + a("jahr", "trophy", T("Jahresrückblick"), "wide")
+      + a("mehr", "cog", T("Einstellungen"), "wide") + a("mehr", "cog", T("Mehr"), "phone");
   }
 
   // ---------- Seiten ----------
   function pageStart() {
     var on = Store.all().filter(function (i) { return i.state === "In-progress"; }).sort(recent);
-    var html = '<h1 class="hidden">Start</h1>' + top();
+    var html = '<h1 class="hidden">' + T("Start") + '</h1>' + top();
     if (demo && demo.waiting() && !Store.all().length) return html + install();
-    if (!Store.all().length) return html + install() + empty("Noch keine Titel", "Füge den ersten Film, die erste Serie oder ein Buch hinzu. Hast du eine Sicherungsdatei, kannst du sie in den Einstellungen laden.");
-    html += install() + reminder();
-    if (on.length) html += "<h2>Weiterschauen</h2><div class=\"going\">" + on.slice(0, 6).map(going).join("") + "</div>";
+    if (!Store.all().length) return html + install() + empty(T("Noch keine Titel"), T("Füge den ersten Film, die erste Serie oder ein Buch hinzu. Hast du eine Sicherungsdatei, kannst du sie in den Einstellungen laden."));
+    html += install() + reminder() + "<h2>" + T("Kategorien") + "</h2>" + kindTiles();
+    if (on.length) html += "<h2>" + T("Weiterschauen") + "</h2><div class=\"going\">" + on.slice(0, 6).map(going).join("") + "</div>";
     if (!demo) html += '<div id="soon">' + soonBox() + "</div>";
-    return html + "<h2>Meine Medien</h2>" + shelf("start", Store.all());
+    return html + "<h2>" + T("Meine Medien") + "</h2>" + shelf("start", Store.all());
   }
   function going(o) {
     var fast = DID[o.kind];
     return '<div class="go"><a href="' + link("t/" + o.id) + '" aria-label="' + esc(o.title) + '">' + cover(o, "small") + '</a><div><a href="' + link("t/" + o.id) + '"><strong>' + esc(o.title)
-      + "</strong><span>" + esc(o.kind) + (UNIT[o.kind] ? ", " + place(o) : "") + "</span></a>" + bar(o)
-      + (fast ? '<button type="button" class="more" data-do="step" data-id="' + o.id + '" data-v="1">' + icon("plus") + fast + "</button>"
-        : o.kind === "Film" ? '<button type="button" class="more" data-do="state" data-id="' + o.id + '" data-v="Completed">' + icon("check") + "Fertig gesehen</button>"
-        : '<a class="more" href="' + link("t/" + o.id) + '">Seite eintragen</a>') + "</div></div>";
+      + "</strong><span>" + T(o.kind) + (UNIT[o.kind] ? ", " + place(o) : "") + "</span></a>" + bar(o)
+      + (fast ? '<button type="button" class="more" data-do="step" data-id="' + o.id + '" data-v="1">' + icon("plus") + T(fast) + "</button>"
+        : o.kind === "Film" ? '<button type="button" class="more" data-do="state" data-id="' + o.id + '" data-v="Completed">' + icon("check") + T("Fertig gesehen") + "</button>"
+        : '<a class="more" href="' + link("t/" + o.id) + '">' + T("Seite eintragen") + '</a>') + "</div></div>";
   }
   function top() {
-    return '<div class="top"><label class="search">' + icon("search") + '<input type="search" id="find" placeholder="In meinen Titeln suchen" aria-label="In meinen Titeln suchen" autocomplete="off" enterkeyhint="search" value="' + esc(view.find) + '"></label>'
-      + '<a class="primary" href="' + link("neu") + '">' + icon("plus") + "Titel hinzufügen</a></div><div id=\"found\"></div>";
+    return '<div class="top"><label class="search">' + icon("search") + '<input type="search" id="find" placeholder="' + T("In meinen Titeln suchen") + '" aria-label="' + T("In meinen Titeln suchen") + '" autocomplete="off" enterkeyhint="search" value="' + esc(view.find) + '"></label>'
+      + '<a class="primary" href="' + link("neu") + '">' + icon("plus") + T("Titel hinzufügen") + "</a></div><div id=\"found\"></div>";
   }
   function install() {
     if (demo) return '<div id="sync">' + demo.warning() + "</div>";
     if (standalone || (!ios && Store.all().length)) return "";
-    return '<div class="hint"><strong>Leg die App zuerst auf deinen Home-Bildschirm.</strong> ' + (ios
-      ? "Tippe in Safari auf Teilen und dann auf „Zum Home-Bildschirm“. Die App auf dem Home-Bildschirm hat ihre eigene Liste, trage deine Titel deshalb dort ein."
-      : "Öffne das Menü deines Browsers und wähle „App installieren“ oder „Zum Startbildschirm hinzufügen“.") + "</div>";
+    return '<div class="hint"><strong>' + T("Leg die App zuerst auf deinen Home-Bildschirm.") + '</strong> ' + (ios
+      ? T("Tippe in Safari auf Teilen und dann auf „Zum Home-Bildschirm“. Die App auf dem Home-Bildschirm hat ihre eigene Liste, trage deine Titel deshalb dort ein.")
+      : T("Öffne das Menü deines Browsers und wähle „App installieren“ oder „Zum Startbildschirm hinzufügen“.")) + "</div>";
   }
   // Die Titel liegen nur auf dem Gerät. Nach zwei Wochen ohne Sicherung einmal daran erinnern, danach jeden Monat.
   function reminder() {
@@ -105,11 +113,11 @@
     try { late = Number(localStorage.getItem("media-manager-later")) || 0; } catch (e) { /* Speicher gesperrt */ }
     if (demo || late > now || !all.length) return "";
     if (last ? now - new Date(last).getTime() < 2592000000 : now - Math.min.apply(null, all.map(function (i) { return i.added; })) < 1209600000) return "";
-    return '<div class="hint"><strong>Sichere deine Titel</strong>' + (last ? "Die letzte Sicherung ist vom " + dateText(last) + "." : "Es gibt noch keine Sicherung.") + " Deine Titel liegen nur auf diesem Gerät.<br>"
-      + '<a class="plain" href="' + link("mehr") + '">Zur Sicherung</a> <button type="button" class="more" data-do="later">Später</button></div>';
+    return '<div class="hint"><strong>' + T("Sichere deine Titel") + '</strong>' + (last ? T("Die letzte Sicherung ist vom {0}.", dateText(last)) : T("Es gibt noch keine Sicherung.")) + " " + T("Deine Titel liegen nur auf diesem Gerät.") + "<br>"
+      + '<a class="plain" href="' + link("mehr") + '">' + T("Zur Sicherung") + '</a> <button type="button" class="more" data-do="later">' + T("Später") + '</button></div>';
   }
   function empty(head, body) {
-    return '<div class="empty"><h2>' + head + "</h2><p>" + body + '</p><a class="primary" href="' + link("neu") + '">' + icon("plus") + "Titel hinzufügen</a></div>";
+    return '<div class="empty"><h2>' + head + "</h2><p>" + body + '</p><a class="primary" href="' + link("neu") + '">' + icon("plus") + T("Titel hinzufügen") + "</a></div>";
   }
   function shelf(key, items) {
     var tab = view.tab[key] || "Watchlist", genre = view.genre[key] || "", names = {};
@@ -118,47 +126,60 @@
     var tabs = (key === "alle" ? ["Alle"] : []).concat(STATES);
     if (key === "alle" && !view.tab[key]) tab = "Alle";
     var show = items.filter(function (i) { return (tab === "Alle" || i.state === tab) && (!genre || i.genres.indexOf(genre) >= 0); }).sort(newest);
-    return '<div class="tabs" role="group" aria-label="Nach Status zeigen" data-key="' + esc(key) + '">' + tabs.map(function (s) {
+    return '<div class="tabs" role="group" aria-label="' + T("Nach Status zeigen") + '" data-key="' + esc(key) + '">' + tabs.map(function (s) {
       var n = s === "Alle" ? items.length : items.filter(function (i) { return i.state === s; }).length;
-      return '<button type="button" aria-pressed="' + (s === tab) + '" data-do="tab" data-v="' + s + '"' + (s === "Alle" ? "" : ' lang="en"') + ">" + s + " <small>" + n + '<i class="hidden" lang="de"> Titel</i></small></button>';
-    }).join("") + "</div>" + (Object.keys(names).length ? '<label class="pick">Genre <select data-change="genre" data-key="' + esc(key) + '"><option value="">Alle</option>'
-      + Object.keys(names).sort().map(function (g) { return "<option" + (g === genre ? " selected" : "") + ">" + esc(g) + "</option>"; }).join("") + "</select></label>" : "")
-      + (show.length ? '<div class="grid">' + show.map(tile).join("") + "</div>" : '<p class="quiet">Hier ist noch nichts.</p>');
+      return '<button type="button" aria-pressed="' + (s === tab) + '" data-do="tab" data-v="' + s + '"' + (s === "Alle" ? "" : EN) + ">" + T(s) + ' <small aria-hidden="true">' + n + '</small><i class="hidden" lang="' + LANG + '">' + amount(n, "Titel", "Titel") + "</i></button>";
+    }).join("") + "</div>" + (Object.keys(names).length ? '<label class="pick">' + T("Genre") + ' <select data-change="genre" data-key="' + esc(key) + '"><option value="">' + T("Alle") + '</option>'
+      + Object.keys(names).sort(function (a, b) { return T(a) < T(b) ? -1 : 1; }).map(function (g) { return '<option value="' + esc(g) + '"' + (g === genre ? " selected" : "") + ">" + esc(T(g)) + "</option>"; }).join("") + "</select></label>" : "")
+      + (show.length ? '<div class="grid">' + show.map(tile).join("") + "</div>" : '<p class="quiet">' + T("Hier ist noch nichts.") + '</p>');
+  }
+  function kindTiles() { // je Kategorie das Bild von Platz 1, sonst das vom neuesten Titel
+    function a(to, name, pic) { return '<a href="' + link(to) + '">' + pic + "<strong>" + name + "</strong>" + icon("right") + "</a>"; }
+    return '<div class="kindtiles">' + KINDS.map(function (k) {
+      var o = Store.ranked(k)[0] || Store.all().filter(function (i) { return i.kind === k; }).sort(newest)[0];
+      return a("k/" + k, T(MANY[k]), o ? cover(o, "tiny") : '<span class="blank">' + icon(k) + "</span>");
+    }).join("") + (demo ? "" : a("personen", T("Personen"), '<span class="blank">' + icon("Person") + "</span>")) + "</div>";
   }
   function kindsRow() {
-    return '<div class="kinds">' + KINDS.map(function (k) { return '<a href="' + link("k/" + k) + '">' + icon(k) + MANY[k] + "</a>"; }).join("") + (demo ? "" : '<a href="' + link("personen") + '">' + icon("Person") + "Personen</a>") + "</div>";
+    return '<div class="kinds">' + KINDS.map(function (k) { return '<a href="' + link("k/" + k) + '">' + icon(k) + T(MANY[k]) + "</a>"; }).join("") + (demo ? "" : '<a href="' + link("personen") + '">' + icon("Person") + T("Personen") + "</a>") + "</div>";
   }
-  function pageAll() { return top() + "<h1>Alle Medien</h1>" + kindsRow() + shelf("alle", Store.all()); }
+  function pageAll() { return top() + "<h1>" + T("Alle Medien") + "</h1>" + kindsRow() + shelf("alle", Store.all()); }
   function pageKind(kind) {
     var items = Store.all().filter(function (i) { return i.kind === kind; }), best = Store.ranked(kind);
-    if (!items.length) return "<h1>" + MANY[kind] + "</h1>" + empty("Noch nichts hier", "Unter „Titel hinzufügen“ kannst du suchen oder in beliebten Titeln stöbern.");
-    return "<h1>" + MANY[kind] + "</h1>" + (best.length ? "<h2>Favoriten</h2><ol class=\"rank\">" + best.map(function (o, n) {
-      return "<li><b>" + (n + 1) + '</b><a href="' + link("t/" + o.id) + '">' + cover(o, "tiny") + "<strong>" + esc(o.title) + "</strong></a>"
-        + '<button type="button" class="round" aria-label="' + esc(o.title) + ' höher" data-do="rank" data-v="-1" data-id="' + o.id + '"' + (n ? "" : " disabled") + ">" + icon("up") + "</button>"
-        + '<button type="button" class="round" aria-label="' + esc(o.title) + ' tiefer" data-do="rank" data-v="1" data-id="' + o.id + '"' + (n < best.length - 1 ? "" : " disabled") + ">" + icon("down") + "</button></li>";
-    }).join("") + "</ol>" : "") + shelf(kind, items);
+    if (!items.length) return "<h1>" + T(MANY[kind]) + "</h1>" + empty(T("Noch nichts hier"), T("Unter „Titel hinzufügen“ kannst du suchen oder in beliebten Titeln stöbern."));
+    return "<h1>" + T(MANY[kind]) + "</h1><h2>" + T("Rangliste") + "</h2>" + (best.length ? ranking(kind, best) : '<p class="quiet">' + T("Tippe bei einem Titel auf das Herz, dann steht er hier.") + "</p>") + shelf(kind, items);
+  }
+  // Erst 5 Plätze, aufgeklappt alle. Ab Platz 4 ist die Zahl eine Auswahl, damit niemand 40-mal auf den Pfeil tippen muss.
+  function ranking(kind, best) {
+    var all = view.ranks[kind], show = all ? best : best.slice(0, 5);
+    return '<ol class="rank">' + show.map(function (o, n) {
+      var move = n < 3 ? "" : '<select class="place" aria-label="' + esc(T("Platz von {0}", o.title)) + '" data-change="place" data-id="' + o.id + '">' + best.map(function (x, m) { return "<option" + (m === n ? " selected" : "") + ">" + (m + 1) + "</option>"; }).join("") + "</select>";
+      return "<li>" + move + '<a href="' + link("t/" + o.id) + '">' + cover(o, "tiny") + "<strong>" + (n < 3 ? "<b>" + (n + 1) + "</b> " : "") + esc(o.title) + "</strong></a>"
+        + '<div class="moves"><button type="button" class="round" aria-label="' + esc(T("{0} höher", o.title)) + '" data-do="rank" data-v="-1" data-id="' + o.id + '"' + (n ? "" : " disabled") + ">" + icon("up") + "</button>"
+        + '<button type="button" class="round" aria-label="' + esc(T("{0} tiefer", o.title)) + '" data-do="rank" data-v="1" data-id="' + o.id + '"' + (n < best.length - 1 ? "" : " disabled") + ">" + icon("down") + "</button></div></li>";
+    }).join("") + "</ol>" + (best.length > 5 ? '<button type="button" class="more all ranks" aria-expanded="' + !!all + '" data-do="ranks" data-v="' + kind + '">' + (all ? T("Nur die ersten 5 zeigen") : T("Alle {0} Plätze zeigen", best.length)) + icon(all ? "up" : "down") + "</button>" : "");
   }
   function pageTitle(id) {
     var o = Store.get(id);
-    if (!o) return empty("Diesen Titel gibt es nicht mehr", "Er wurde vielleicht gelöscht.");
+    if (!o) return empty(T("Diesen Titel gibt es nicht mehr"), T("Er wurde vielleicht gelöscht."));
     var stars = "";
-    for (var n = 1; n <= 10; n++) stars += '<button type="button" class="' + (n <= o.rating ? "on" : "") + '" aria-label="' + (n === o.rating ? "Bewertung löschen, jetzt " : "") + n + ' von 10" aria-pressed="' + (n === o.rating) + '" data-do="rate" data-id="' + id + '" data-v="' + n + '">' + icon("star") + "</button>";
-    return '<div class="one"><button type="button" class="back" data-do="back">' + icon("back") + 'Zurück</button>' + heart(o.rank, "ranked", id) + '<div class="head">' + cover(o, "mid") + "<div><h1>" + esc(o.title) + "</h1><p>" + info(o)
-      + (size(o) ? "<br>" + size(o) : "") + (RUN[o.run] ? "<br>" + RUN[o.run] : "") + (o.minutes ? "<br>" + o.minutes + " Minuten" : "") + (o.by ? "<br>" + esc(o.by) : "") + (o.genres.length ? "<br>" + esc(o.genres.join(", ")) : "") + "</p></div></div>"
-      + '<h2 class="sub">Status</h2><div class="seg" role="group" aria-label="Status">' + STATES.map(function (s) { return '<button type="button" lang="en" aria-pressed="' + (s === o.state) + '" data-do="state" data-id="' + id + '" data-v="' + s + '">' + s + "</button>"; }).join("") + "</div>"
-      + (UNIT[o.kind] ? "<h2 class=\"sub\">Fortschritt</h2><div class=\"steps\">"
-        + '<button type="button" class="round" aria-label="Eins zurück" data-do="step" data-id="' + id + '" data-v="-1">' + icon("minus") + "</button><label>" + UNIT[o.kind]
-        + ' <input type="number" inputmode="numeric" min="0" value="' + o.now + '" data-change="now" data-id="' + id + '">' + (o.total ? " von " + o.total : "") + "</label>"
-        + '<button type="button" class="round" aria-label="Eins weiter" data-do="step" data-id="' + id + '" data-v="1">' + icon("plus") + "</button></div>" + bar(o) : "")
+    for (var n = 1; n <= 10; n++) stars += '<button type="button" class="' + (n <= o.rating ? "on" : "") + '" aria-label="' + T(n === o.rating ? "Bewertung löschen, jetzt {0} von 10" : "{0} von 10", n) + '" aria-pressed="' + (n === o.rating) + '" data-do="rate" data-id="' + id + '" data-v="' + n + '">' + icon("star") + "</button>";
+    return '<div class="one"><button type="button" class="back" data-do="back">' + icon("back") + T("Zurück") + '</button>' + heart(o.rank, "ranked", id) + '<div class="head">' + cover(o, "mid") + "<div><h1>" + esc(o.title) + "</h1><p>" + info(o)
+      + (size(o) ? "<br>" + size(o) : "") + (RUN[o.run] ? "<br>" + T(RUN[o.run]) : "") + (o.minutes ? "<br>" + T("{0} Minuten", o.minutes) : "") + (o.by ? "<br>" + esc(o.by) : "") + (o.genres.length ? "<br>" + esc(o.genres.map(T1).join(", ")) : "") + "</p></div></div>"
+      + '<h2 class="sub">' + T("Status") + '</h2><div class="seg" role="group" aria-label="' + T("Status") + '">' + STATES.map(function (s) { return '<button type="button"' + EN + ' aria-pressed="' + (s === o.state) + '" data-do="state" data-id="' + id + '" data-v="' + s + '">' + T(s) + "</button>"; }).join("") + "</div>"
+      + (UNIT[o.kind] ? "<h2 class=\"sub\">" + T("Fortschritt") + "</h2><div class=\"steps\">"
+        + '<button type="button" class="round" aria-label="' + T("Eins zurück") + '" data-do="step" data-id="' + id + '" data-v="-1">' + icon("minus") + "</button><label>" + T(UNIT[o.kind])
+        + ' <input type="number" inputmode="numeric" min="0" value="' + o.now + '" data-change="now" data-id="' + id + '">' + (o.total ? " " + T("von {0}", o.total) : "") + "</label>"
+        + '<button type="button" class="round" aria-label="' + T("Eins weiter") + '" data-do="step" data-id="' + id + '" data-v="1">' + icon("plus") + "</button></div>" + bar(o) : "")
       + '<div id="episodes">' + episodeBox(o) + "</div>"
-      + "<h2 class=\"sub\">Bewertung" + (o.rating ? ": " + o.rating + " von 10" : "") + '</h2><div class="stars" role="group" aria-label="Bewertung">' + stars + "</div>"
-      + (o.state === "Completed" ? '<h2 class="sub"><label for="done">Beendet am</label></h2><input type="date" id="done" value="' + o.done + '" data-change="done" data-id="' + id + '">' : "")
-      + '<h2 class="sub"><label for="note">Notiz</label></h2><textarea id="note" rows="3" placeholder="Notiz schreiben" data-type="note" data-id="' + id + '">' + esc(o.note) + "</textarea>"
+      + "<h2 class=\"sub\">" + (o.rating ? T("Bewertung: {0} von 10", o.rating) : T("Bewertung")) + '</h2><div class="stars" role="group" aria-label="' + T("Bewertung") + '">' + stars + "</div>"
+      + (o.state === "Completed" ? '<h2 class="sub"><label for="done">' + T("Beendet am") + '</label></h2><input type="date" id="done" value="' + o.done + '" data-change="done" data-id="' + id + '">' : "")
+      + '<h2 class="sub"><label for="note">' + T("Notiz") + '</label></h2><textarea id="note" rows="3" placeholder="' + T("Notiz schreiben") + '" data-type="note" data-id="' + id + '">' + esc(o.note) + "</textarea>"
       + '<div id="cast">' + castBox(o) + "</div>"
       + '<div id="info">' + infoBox(o) + "</div>"
-      + (o.link ? '<p><a class="more" href="' + esc(o.link) + '" target="_blank" rel="noopener noreferrer">' + icon("link") + "Seite zum Titel öffnen</a></p>" : "")
-      + '<details><summary>Angaben ändern</summary><form data-form="edit" data-id="' + id + '">' + fields(o) + '<button class="primary">Speichern</button></form></details>'
-      + '<button type="button" class="danger" data-do="remove" data-id="' + id + '">' + icon("trash") + "Titel löschen</button></div>";
+      + (o.link ? '<p><a class="more" href="' + esc(o.link) + '" target="_blank" rel="noopener noreferrer">' + icon("link") + T("Seite zum Titel öffnen") + "</a></p>" : "")
+      + '<details><summary>' + T("Angaben ändern") + '</summary><form data-form="edit" data-id="' + id + '">' + fields(o) + '<button class="primary">' + T("Speichern") + '</button></form></details>'
+      + '<button type="button" class="danger" data-do="remove" data-id="' + id + '">' + icon("trash") + T("Titel löschen") + "</button></div>";
   }
 
   // ---------- Staffeln und Folgen ----------
@@ -173,30 +194,34 @@
     });
     return out;
   }
-  function seasonName(n) { return n > 1900 ? "Jahr " + n : "Staffel " + n; } // manche Serien zählen nach Jahren
-  function dateText(d) { return d.split("-").reverse().map(Number).join("."); }
+  function seasonName(n) { return T(n > 1900 ? "Jahr {0}" : "Staffel {0}", n); } // manche Serien zählen nach Jahren
+  function dateText(d, how) {
+    var p = d.split("-").map(Number);
+    if (LANG === "de" && !how) return p.slice().reverse().join(".");
+    try { return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString(LANG === "en" && /^en/.test(navigator.language) ? navigator.language : LANG, how || { day: "numeric", month: "short", year: "numeric" }); } catch (e) { return d; }
+  }
   function episodeBox(o) {
     var got = shows[o.id], fold = unfold[o.id] || {};
     if (!hasEpisodes(o) || !got) return "";
-    var head = "<h2 class=\"sub\">Staffeln und Folgen</h2>";
-    if (got.wait) return head + '<p class="quiet">Wird geladen…</p>';
-    if (got.error) return head + '<p class="quiet">Die Folgen lassen sich gerade nicht laden. <button type="button" class="more" data-do="episodes" data-id="' + o.id + '">Noch einmal versuchen</button></p>';
+    var head = "<h2 class=\"sub\">" + T("Staffeln und Folgen") + "</h2>";
+    if (got.wait) return head + '<p class="quiet">' + T("Wird geladen…") + '</p>';
+    if (got.error) return head + '<p class="quiet">' + T("Die Folgen lassen sich gerade nicht laden.") + ' <button type="button" class="more" data-do="episodes" data-id="' + o.id + '">' + T("Noch einmal versuchen") + '</button></p>';
     if (!got.list.length) return "";
     var can = o.total === got.list.length, today = Store.today(); // sonst passt der Fortschritt nicht zu dieser Zählung
     return head + '<div class="seasons">' + inSeasons(got.list).map(function (s) {
       var seen = Math.max(0, Math.min(o.now - s.from, s.list.length)), on = fold.season === s.season, end = s.from + s.list.length;
       return '<section><button type="button" class="season" aria-expanded="' + on + '" data-do="season" data-id="' + o.id + '" data-v="' + s.season + '"><strong>' + seasonName(s.season) + "</strong><span>"
-        + (can && seen ? seen + " von " + s.list.length + " gesehen" : amount(s.list.length, "Folge", "Folgen")) + "</span>" + icon(on ? "up" : "down") + "</button>"
-        + (on ? (can && seen < s.list.length ? '<button type="button" class="more" data-do="seen" data-id="' + o.id + '" data-v="' + end + '">' + icon("check") + "Ganze Staffel gesehen</button>" : "")
+        + (can && seen ? T("{0} von {1} gesehen", seen, s.list.length) : amount(s.list.length, "Folge", "Folgen")) + "</span>" + icon(on ? "up" : "down") + "</button>"
+        + (on ? (can && seen < s.list.length ? '<button type="button" class="more" data-do="seen" data-id="' + o.id + '" data-v="' + end + '">' + icon("check") + T("Ganze Staffel gesehen") + "</button>" : "")
           + "<ol>" + s.list.map(function (e, n) {
             var nr = s.from + n + 1, done = nr <= o.now, more = fold.episode === nr, late = e.date > today;
-            var name = "Folge " + (e.number || n + 1), when = e.date ? (late ? "ab " : "") + dateText(e.date) : "noch ohne Termin";
+            var name = T("Folge {0}", e.number || n + 1), when = e.date ? (late ? T("ab {0}", dateText(e.date)) : dateText(e.date)) : T("noch ohne Termin");
             return '<li><div class="episode"><button type="button" class="about" aria-expanded="' + more + '" data-do="episode" data-id="' + o.id + '" data-v="' + nr + '"><span>' + name + ", " + when + "</span><strong>" + esc(e.title || name) + "</strong></button>"
-              + (can ? '<button type="button" class="round' + (done ? " on" : "") + '" aria-pressed="' + done + '" aria-label="' + name + ' gesehen" data-do="seen" data-id="' + o.id + '" data-v="' + (o.now === nr ? nr - 1 : nr) + '">' + icon("check") + "</button>" : "") + "</div>"
-              + (more ? '<div class="plot">' + (e.text ? '<p lang="en">' + esc(e.text) + '</p><a class="more" target="_blank" rel="noopener noreferrer" href="https://translate.google.com/?sl=en&amp;tl=de&amp;op=translate&amp;text=' + encodeURIComponent(e.text) + '">Auf Deutsch übersetzen</a>'
-                : '<p class="quiet">Zu dieser Folge gibt es noch keinen Text.</p>') + "</div>" : "") + "</li>";
+              + (can ? '<button type="button" class="round' + (done ? " on" : "") + '" aria-pressed="' + done + '" aria-label="' + T("{0} gesehen", name) + '" data-do="seen" data-id="' + o.id + '" data-v="' + (o.now === nr ? nr - 1 : nr) + '">' + icon("check") + "</button>" : "") + "</div>"
+              + (more ? '<div class="plot">' + (e.text ? '<p lang="en">' + esc(e.text) + '</p>' + (LANG === "en" ? "" : '<a class="more" target="_blank" rel="noopener noreferrer" href="https://translate.google.com/?sl=en&amp;tl=' + LANG + '&amp;op=translate&amp;text=' + encodeURIComponent(e.text) + '">' + T("Auf Deutsch übersetzen") + '</a>')
+                : '<p class="quiet">' + T("Zu dieser Folge gibt es noch keinen Text.") + '</p>') + "</div>" : "") + "</li>";
           }).join("") + "</ol>" : "") + "</section>";
-    }).join("") + '</div><p class="quiet source">Folgen: <a href="' + esc(got.link) + '" target="_blank" rel="noopener">TVmaze</a>, Lizenz <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>';
+    }).join("") + '</div><p class="quiet source">' + T("Folgen: {0}, Lizenz {1}", out(got.link, "TVmaze"), BYSA) + "</p>";
   }
   function loadEpisodes(id, again) {
     var o = Store.get(id);
@@ -248,25 +273,31 @@
   }
   function castBox(o) {
     if (!o.cast.length || demo) return "";
-    return "<h2 class=\"sub\">" + (o.kind === "Manga" || o.kind === "Buch" ? "Geschrieben und gezeichnet" : "Besetzung und Macher") + '</h2><div class="cast">' + o.cast.map(function (p) { return face(p); }).join("") + "</div>";
+    return "<h2 class=\"sub\">" + (o.kind === "Manga" || o.kind === "Buch" ? T("Geschrieben und gezeichnet") : T("Besetzung und Macher")) + '</h2><div class="cast">' + o.cast.map(function (p) { return face(p); }).join("") + "</div>";
+  }
+  function scoreText(v) { // gespeichert wird "8,8 von 10"
+    return LANG === "de" ? v : (LANG === "en" ? v.replace(",", ".") : v).replace(" von ", "/");
   }
   function infoBox(o) {
     var story = o.about || o.text;
-    return (o.scores.length ? '<h2 class="sub">Bewertungen anderer</h2><ul class="scores">' + o.scores.map(function (s) {
-        return "<li><span>" + esc(s.by) + "</span><strong>" + esc(s.value) + "</strong>" + (s.at ? "<small>" + esc(s.at) + "</small>" : "") + "</li>";
+    return (o.scores.length ? '<h2 class="sub">' + T("Bewertungen anderer") + '</h2><ul class="scores">' + o.scores.map(function (s) {
+        return "<li><span>" + esc(s.by) + "</span><strong>" + esc(scoreText(s.value)) + "</strong>" + (s.at ? "<small>" + esc(s.at.indexOf("Stand ") ? T(s.at) : T("Stand {0}", s.at.slice(6))) + "</small>" : "") + "</li>";
       }).join("") + "</ul>" : "")
-      + (story ? '<h2 class="sub">Worum es geht</h2><p class="story">' + esc(story) + "</p>" : "")
-      + (!o.cover && o.logo ? '<p class="quiet source">Schriftzug: <a href="https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(o.logo) + '" target="_blank" rel="noopener">Wikimedia Commons</a></p>' : "")
-      + (o.about ? '<p class="quiet source">Text: <a href="' + esc(o.aboutLink) + '" target="_blank" rel="noopener">Wikipedia</a>, Lizenz <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>' : "");
+      + (story ? '<h2 class="sub">' + T("Worum es geht") + '</h2><p class="story">' + esc(story) + "</p>" : "")
+      + (!o.cover && o.logo ? '<p class="quiet source">' + T("Schriftzug: {0}", out("https://commons.wikimedia.org/wiki/File:" + encodeURIComponent(o.logo), "Wikimedia Commons")) + "</p>" : "")
+      + (o.about ? '<p class="quiet source">' + T("Text: {0}, Lizenz {1}", out(o.aboutLink, "Wikipedia"), BYSA) + "</p>" : "");
   }
   // Beim Öffnen eines Titels nachladen, danach reicht einmal im Monat. Ohne Netz bleibt alles, wie es ist.
   var asking = {}, LOGOS = 1798403400000; // vor Version 1.3 geladene Infos kennen noch keine Schriftzüge
   function loadInfo(id) {
     var o = Store.get(id);
-    if (demo || !o || !o.src || asking[id] || Date.now() - o.checked < 2592000000 && o.checked > LOGOS) return;
+    if (demo || !o || !o.src || asking[id] || (o.lang || "de") === LANG && Date.now() - o.checked < 2592000000 && o.checked > LOGOS) return;
     asking[id] = true;
     Sources.info(o).then(function (r) {
       asking[id] = !r.complete; // nach einem Fehler erst beim nächsten Start der App noch einmal fragen
+      // Nach einem Wechsel der Sprache keinen Text in der alten stehen lassen.
+      if ((o.lang || "de") !== LANG && r.complete && !r.found.about) r.found.about = r.found.aboutLink = "";
+      if (r.complete) r.found.lang = LANG;
       Store.setInfo(id, r.found, r.complete);
       var box = document.getElementById("info");
       if (box && path() === "t/" + id) box.innerHTML = infoBox(Store.get(id) || o);
@@ -281,22 +312,37 @@
     setTimeout(fillLogos, 6000);
   }
   function fields(o) {
-    function f(name, label, value, type) { return "<label>" + label + '<input name="' + name + '" type="' + (type || "text") + '"' + (type === "number" ? ' min="0" inputmode="numeric"' : "") + (name === "title" ? " required" : "") + ' value="' + esc(value) + '"></label>'; }
-    return f("title", "Titel", o.title) + '<label>Kategorie<select name="kind">' + KINDS.map(function (k) { return "<option" + (k === o.kind ? " selected" : "") + ">" + k + "</option>"; }).join("") + "</select></label>"
-      + f("year", "Jahr", o.year) + f("total", "Gesamt (Folgen, Kapitel, Seiten oder Stunden)", o.total, "number") + f("genres", "Genres, mit Komma getrennt", (o.genres || []).join(", "))
-      + f("where", "Wo verfügbar", o.where) + f("cover", "Adresse eines Cover-Bildes", o.cover, "url") + f("link", "Link", o.link, "url");
+    function f(name, label, value, type) { return "<label>" + T(label) + '<input name="' + name + '" type="' + (type || "text") + '"' + (type === "number" ? ' min="0" inputmode="numeric"' : "") + (name === "title" ? " required" : "") + ' value="' + esc(value) + '"></label>'; }
+    return f("title", "Titel", o.title) + '<label>' + T("Kategorie") + '<select name="kind">' + KINDS.map(function (k) { return '<option value="' + k + '"' + (k === o.kind ? " selected" : "") + ">" + T(k) + "</option>"; }).join("") + "</select></label>"
+      + f("year", T("Jahr"), o.year) + f("total", T("Gesamt (Folgen, Kapitel, Seiten oder Stunden)"), o.total, "number") + f("genres", T("Genres, mit Komma getrennt"), (o.genres || []).map(T1).join(", "))
+      + f("where", T("Wo verfügbar"), o.where) + pictureField(o) + f("cover", Own ? T("Oder die Adresse eines Bildes im Internet") : T("Adresse eines Cover-Bildes"), o.cover, "url") + f("link", T("Link"), o.link, "url");
   }
 
+  // Eigenes Bild vom Gerät. Bis zum Speichern liegt es nur in view.picture, "" heißt entfernen.
+  function pictureField(o) {
+    if (!Own) return "";
+    var id = o.id || "new", mine = view.picture && view.picture.id === id ? view.picture.data : Own.get(o.id);
+    return '<div class="picture" role="group" aria-label="' + T("Bild") + '">' + (mine ? '<div class="cover small"><img src="' + mine + '" alt="' + T("Dein Bild") + '"></div>' : "")
+      + '<div><strong>' + T("Eigenes Bild") + '</strong><label class="plain file">' + (mine ? T("Anderes Bild wählen") : T("Bild vom Gerät wählen")) + '<input type="file" accept="image/*" data-change="picture" data-id="' + esc(id) + '"></label>'
+      + (mine ? '<button type="button" class="more" data-do="no-picture" data-id="' + esc(id) + '">' + T("Bild entfernen") + '</button>' : '<span class="quiet">' + T("Es wird verkleinert und bleibt nur auf deinem Gerät.") + '</span>') + "</div></div>";
+  }
+  function drawPicture(id) {
+    var box = document.querySelector(".picture");
+    if (!box) return;
+    box.outerHTML = pictureField(id === "new" ? {} : Store.get(id) || {});
+    var pick = document.querySelector(".picture input");
+    if (pick) pick.focus({ preventScroll: true });
+  }
   // ---------- Hinzufügen und Stöbern ----------
   function pageAdd() {
-    return '<h1>Titel hinzufügen</h1><label class="search">' + icon("search") + '<input type="search" id="q" placeholder="Titel suchen" aria-label="Titel suchen" autocomplete="off" autocorrect="off" enterkeyhint="search" value="' + esc(view.q) + '"></label>'
-      + '<div class="chips">' + chip("Alle", !view.kind, "kind", "") + KINDS.map(function (k) { return chip(MANY[k], view.kind === k, "kind", k); }).join("") + '</div><div id="hits"></div>'
-      + '<details class="hand"' + (view.kind === "Spiel" ? " open" : "") + '><summary>Von Hand eintragen</summary><form data-form="new">' + fields({ title: view.q, kind: view.kind || "Film" }) + '<button class="primary">Zur Watchlist hinzufügen</button></form></details>';
+    return '<h1>' + T("Titel hinzufügen") + '</h1><label class="search">' + icon("search") + '<input type="search" id="q" placeholder="' + T("Titel suchen") + '" aria-label="' + T("Titel suchen") + '" autocomplete="off" autocorrect="off" enterkeyhint="search" value="' + esc(view.q) + '"></label>'
+      + '<div class="chips">' + chip(T("Alle"), !view.kind, "kind", "") + KINDS.map(function (k) { return chip(T(MANY[k]), view.kind === k, "kind", k); }).join("") + '</div><div id="hits"></div>'
+      + '<details class="hand"' + (view.kind === "Spiel" ? " open" : "") + '><summary>' + T("Von Hand eintragen") + '</summary><form data-form="new">' + fields({ title: view.q, kind: view.kind || "Film" }) + '<button class="primary">' + T("Zur Watchlist hinzufügen") + '</button></form></details>';
   }
   function ghosts(n) {
     var one = '<div class="ghost"><i></i><div><u></u><u></u></div></div>', all = "";
     while (n--) all += one;
-    return '<span class="hidden">Wird geladen…</span><div class="hits ghosts" aria-hidden="true">' + all + "</div>";
+    return '<span class="hidden">' + T("Wird geladen…") + '</span><div class="hits ghosts" aria-hidden="true">' + all + "</div>";
   }
   var turn = 0, timer;
   function search() {
@@ -315,24 +361,24 @@
     var box = document.getElementById("hits"), q = view.q.trim();
     if (!box) return;
     var parts = (view.kind ? [view.kind] : KINDS).filter(function (k) { return Sources.search[k]; }).map(function (k) {
-      var r = view.hits[k + "|" + q.toLowerCase()] || { wait: true }, head = "<h2>" + (q ? MANY[k] : "Beliebt: " + MANY[k]) + "</h2>";
+      var r = view.hits[k + "|" + q.toLowerCase()] || { wait: true }, head = "<h2>" + (q ? T(MANY[k]) : T("Beliebt: {0}", T(MANY[k]))) + "</h2>";
       if (r.wait) return head + ghosts(view.kind ? 6 : 2);
-      if (r.error) return head + '<p class="quiet">' + MANY[k] + ' lassen sich gerade nicht laden. <button type="button" class="more" data-do="again">Noch einmal versuchen</button></p>';
-      if (!r.list.length && !q) return view.kind ? '<p class="quiet">Gib oben einen Namen ein, um ' + MANY[k] + " zu suchen.</p>" : "";
-      if (!r.list.length) return view.kind ? head + '<p class="quiet">Nichts gefunden. Prüfe die Schreibweise oder trag den Titel von Hand ein.</p>' : "";
+      if (r.error) return head + '<p class="quiet">' + T("{0} lassen sich gerade nicht laden.", T(MANY[k])) + ' <button type="button" class="more" data-do="again">' + T("Noch einmal versuchen") + '</button></p>';
+      if (!r.list.length && !q) return view.kind ? '<p class="quiet">' + T("Gib oben einen Namen ein, um {0} zu suchen.", T(MANY[k])) + "</p>" : "";
+      if (!r.list.length) return view.kind ? head + '<p class="quiet">' + T("Nichts gefunden. Prüfe die Schreibweise oder trag den Titel von Hand ein.") + '</p>' : "";
       var max = view.kind ? 40 : 4;
       return head + '<div class="hits">' + r.list.slice(0, max).map(hit).join("") + "</div>"
-        + (r.list.length > max ? '<button type="button" class="more all" data-do="kind" data-v="' + k + '">Mehr ' + MANY[k] + icon("right") + "</button>" : "");
+        + (r.list.length > max ? '<button type="button" class="more all" data-do="kind" data-v="' + k + '">' + T("Mehr {0}", T(MANY[k])) + icon("right") + "</button>" : "");
     }).join("");
     var all = Object.keys(view.hits).filter(function (k) { return k.split("|")[1] === q.toLowerCase() && (!view.kind || k.indexOf(view.kind + "|") === 0); }).map(function (k) { return view.hits[k]; });
     if (q && !all.some(function (r) { return r.wait; })) say(amount(all.reduce(function (n, r) { return n + (r.list || []).length; }, 0), "Treffer", "Treffer"));
-    box.innerHTML = parts || '<p class="quiet">Nichts gefunden. Prüfe die Schreibweise oder trag den Titel von Hand ein.</p>';
+    box.innerHTML = parts || '<p class="quiet">' + T("Nichts gefunden. Prüfe die Schreibweise oder trag den Titel von Hand ein.") + '</p>';
   }
   function hit(h) {
     var have = saved(h);
     return '<div class="hit">' + cover(h, "tiny") + "<div><strong>" + esc(h.title) + "</strong><span>" + info(h) + (size(h) ? "<br>" + size(h) : "") + (h.by ? "<br>" + esc(h.by) : "") + (h.extra ? "<br>" + esc(h.extra) : "") + "</span></div>"
-      + (have ? '<a class="round on" aria-label="' + esc(h.title) + ' ist gespeichert, öffnen" href="' + link("t/" + have.id) + '">' + icon("check") + "</a>"
-        : '<button type="button" class="round" aria-label="' + esc(h.title) + ' hinzufügen" data-do="add" data-v="' + esc(h.src) + '">' + icon("plus") + "</button>") + "</div>";
+      + (have ? '<a class="round on" aria-label="' + esc(T("{0} ist gespeichert, öffnen", h.title)) + '" href="' + link("t/" + have.id) + '">' + icon("check") + "</a>"
+        : '<button type="button" class="round" aria-label="' + esc(T("{0} hinzufügen", h.title)) + '" data-do="add" data-v="' + esc(h.src) + '">' + icon("plus") + "</button>") + "</div>";
   }
   function saved(h) { return Store.bySrc(h.src) || (h.imdb ? Store.bySrc("imdb:" + h.imdb) : null); }
   function findHit(src) {
@@ -343,15 +389,17 @@
 
   // ---------- Personen ----------
   function heart(on, action, id) {
-    return '<button type="button" class="heart" aria-label="Favorit" aria-pressed="' + !!on + '" data-do="' + action + '" data-id="' + esc(id) + '">' + icon("heart") + "</button>";
+    return '<button type="button" class="heart" aria-label="' + T("Favorit") + '" aria-pressed="' + !!on + '" data-do="' + action + '" data-id="' + esc(id) + '">' + icon("heart") + "</button>";
   }
   function photo(p, cls) {
     var n = Number(p.id.slice(1)) % COLORS.length, words = p.name.split(" "), short = words[0].charAt(0) + (words.length > 1 ? words[words.length - 1].charAt(0) : "");
     return '<div class="photo ' + (cls || "") + '" style="background-color:' + COLORS[n] + '"><b aria-hidden="true">' + esc(short) + "</b>"
       + (p.photo ? '<img loading="lazy" src="https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(p.photo) + '?width=' + (cls === "big" ? 500 : 250) + '" alt="">' : "") + "</div>";
   }
+  // Aufgaben wie "Regie, Idee" übersetzen. Rollennamen und Beschreibungen bleiben, wie sie sind.
+  function roles(p) { return NAMES.about(p.id) || String(p.role || "").split(", ").map(T1).join(", "); }
   function face(p) {
-    return '<a class="face" href="' + link("p/" + p.id) + '">' + photo(p) + "<strong>" + esc(p.name) + "</strong>" + (p.role ? "<span>" + esc(p.role) + "</span>" : "") + "</a>";
+    return '<a class="face" href="' + link("p/" + p.id) + '">' + photo(p) + "<strong>" + esc(p.name) + "</strong>" + (p.role ? "<span>" + esc(roles(p)) + "</span>" : "") + "</a>";
   }
   var persons = {}; // geladene Personenseiten
   function findPerson(id) {
@@ -360,20 +408,20 @@
     return Store.person(id) || (view.people || []).concat(BELIEBT.Person || []).filter(function (p) { return p.id === id; })[0];
   }
   function pagePeople() {
-    return '<h1>Personen</h1><label class="search">' + icon("search") + '<input type="search" id="who" placeholder="Person suchen" aria-label="Person suchen" autocomplete="off" autocorrect="off" enterkeyhint="search" value="' + esc(view.who || "") + '"></label><div id="people"></div>';
+    return '<h1>' + T("Personen") + '</h1><label class="search">' + icon("search") + '<input type="search" id="who" placeholder="' + T("Person suchen") + '" aria-label="' + T("Person suchen") + '" autocomplete="off" autocorrect="off" enterkeyhint="search" value="' + esc(view.who || "") + '"></label><div id="people"></div>';
   }
   function faces(all) { return '<div class="faces">' + all.map(face).join("") + "</div>"; }
   function drawPeople() {
     var box = document.getElementById("people"), q = (view.who || "").trim(), mine = Store.people();
     if (!box) return;
     if (q.length > 1) {
-      box.innerHTML = view.whoState === "wait" ? '<p class="quiet">Wird gesucht</p>'
-        : view.whoState === "error" ? '<p class="quiet">Die Suche geht gerade nicht. Prüfe die Internetverbindung und tippe den Namen noch einmal ein.</p>'
-        : view.people && view.people.length ? faces(view.people) : '<p class="quiet">Niemanden gefunden. Prüfe die Schreibweise.</p>';
+      box.innerHTML = view.whoState === "wait" ? '<p class="quiet">' + T("Wird gesucht…") + '</p>'
+        : view.whoState === "error" ? '<p class="quiet">' + T("Die Suche geht gerade nicht. Prüfe die Internetverbindung und tippe den Namen noch einmal ein.") + '</p>'
+        : view.people && view.people.length ? faces(view.people) : '<p class="quiet">' + T("Niemanden gefunden. Prüfe die Schreibweise.") + '</p>';
       return;
     }
-    box.innerHTML = "<h2>Meine Personen</h2>" + (mine.length ? faces(mine) : '<p class="quiet">Tippe auf einer Personenseite auf das Herz, dann steht sie hier.</p>')
-      + "<h2>Bekannte Personen</h2>" + faces(BELIEBT.Person);
+    box.innerHTML = "<h2>" + T("Meine Personen") + "</h2>" + (mine.length ? faces(mine) : '<p class="quiet">' + T("Tippe auf einer Personenseite auf das Herz, dann steht sie hier.") + '</p>')
+      + "<h2>" + T("Bekannte Personen") + "</h2>" + faces(BELIEBT.Person);
   }
   var whoTurn = 0;
   function findPeople() {
@@ -385,25 +433,25 @@
       .then(function () { if (mine === whoTurn) drawPeople(); });
   }
   function pagePerson(id) {
-    var p = findPerson(id), got = persons[id], html = '<div class="one wide"><button type="button" class="back" data-do="back">' + icon("back") + "Zurück</button>";
-    if (got && got.error && !p) return html + '<p class="quiet">Diese Person lässt sich gerade nicht laden.</p><button type="button" class="plain" data-do="person-again" data-id="' + esc(id) + '">Noch einmal versuchen</button></div>';
-    if (!p) return html + '<p class="quiet">Wird geladen…</p></div>';
+    var p = findPerson(id), got = persons[id], html = '<div class="one wide"><button type="button" class="back" data-do="back">' + icon("back") + T("Zurück") + "</button>";
+    if (got && got.error && !p) return html + '<p class="quiet">' + T("Diese Person lässt sich gerade nicht laden.") + '</p><button type="button" class="plain" data-do="person-again" data-id="' + esc(id) + '">' + T("Noch einmal versuchen") + '</button></div>';
+    if (!p) return html + '<p class="quiet">' + T("Wird geladen…") + '</p></div>';
     var full = got && got.name ? got : null;
-    html += heart(Store.person(id), "keep", id) + '<div class="head">' + photo(p, "big") + "<div><h1>" + esc(p.name) + "</h1><p>" + esc(full ? full.role : p.role)
-      + (full && full.born ? "<br>Geboren am " + dateText(full.born) : "") + (full && full.died ? "<br>Gestorben am " + dateText(full.died) : "") + "</p></div></div>";
-    if (!full) return html + (got && got.error ? '<p class="quiet">Mehr lässt sich gerade nicht laden.</p><button type="button" class="plain" data-do="person-again" data-id="' + esc(id) + '">Noch einmal versuchen</button>' : '<p class="quiet gap">Wird geladen…</p>') + "</div>";
-    if (full.about) html += '<h3>Über die Person</h3><p class="story">' + esc(full.about) + "</p>";
-    html += full.works.length ? "<h2>Bekannt aus</h2><div class=\"hits\">" + full.works.map(hit).join("") + "</div>" : '<p class="quiet gap">Zu dieser Person sind noch keine Titel eingetragen.</p>';
-    return html + '<p class="quiet source">Angaben: <a href="https://www.wikidata.org/wiki/' + esc(id) + '" target="_blank" rel="noopener">Wikidata</a>. Cover von Serien: TVmaze.'
-      + (full.about ? ' Text: <a href="' + esc(full.aboutLink) + '" target="_blank" rel="noopener">Wikipedia</a>, Lizenz <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de" target="_blank" rel="noopener">CC BY-SA 4.0</a>.' : "")
-      + (full.photo ? ' Foto: <a href="https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(full.photo) + '" target="_blank" rel="noopener">Wikimedia Commons</a>, dort stehen Urheber und Lizenz.' : "") + "</p></div>";
+    html += heart(Store.person(id), "keep", id) + '<div class="head">' + photo(p, "big") + "<div><h1>" + esc(p.name) + "</h1><p>" + esc(full ? full.role : roles(p))
+      + (full && full.born ? "<br>" + T("Geboren am {0}", dateText(full.born)) : "") + (full && full.died ? "<br>" + T("Gestorben am {0}", dateText(full.died)) : "") + "</p></div></div>";
+    if (!full) return html + (got && got.error ? '<p class="quiet">' + T("Mehr lässt sich gerade nicht laden.") + '</p><button type="button" class="plain" data-do="person-again" data-id="' + esc(id) + '">' + T("Noch einmal versuchen") + '</button>' : '<p class="quiet gap">' + T("Wird geladen…") + '</p>') + "</div>";
+    if (full.about) html += '<h3>' + T("Über die Person") + '</h3><p class="story">' + esc(full.about) + "</p>";
+    html += full.works.length ? "<h2>" + T("Bekannt aus") + "</h2><div class=\"hits\">" + full.works.map(hit).join("") + "</div>" : '<p class="quiet gap">' + T("Zu dieser Person sind noch keine Titel eingetragen.") + '</p>';
+    return html + '<p class="quiet source">' + T("Angaben: {0}. Cover von Serien: TVmaze.", out("https://www.wikidata.org/wiki/" + id, "Wikidata"))
+      + (full.about ? " " + T("Text: {0}, Lizenz {1}", out(full.aboutLink, "Wikipedia"), BYSA) + "." : "")
+      + (full.photo ? " " + T("Foto: {0}, dort stehen Urheber und Lizenz.", out("https://commons.wikimedia.org/wiki/File:" + encodeURIComponent(full.photo), "Wikimedia Commons")) : "") + "</p></div>";
   }
   function loadPerson(id) {
     if (persons[id] || !/^Q\d+$/.test(id)) return;
     persons[id] = { wait: true };
     Sources.person(id).then(function (p) {
       if (!p.name) throw new Error("Unbekannt");
-      p.works.forEach(function (w) { w.extra = w.roles.join(", "); });
+      p.works.forEach(function (w) { w.extra = w.roles.map(T1).join(", "); });
       persons[id] = p;
       view.hits["person|" + id] = { list: p.works };
     }).catch(function () { persons[id] = { error: true }; }).then(function () { if (path() === "p/" + id) draw(true); });
@@ -419,18 +467,19 @@
     return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
   }
   function when(day) {
-    if (day === shift(0)) return "Heute";
-    if (day === shift(1)) return "Morgen";
-    if (day === shift(-1)) return "Gestern";
+    if (day === shift(0)) return T("Heute");
+    if (day === shift(1)) return T("Morgen");
+    if (day === shift(-1)) return T("Gestern");
+    if (LANG !== "de") return dateText(day, { weekday: "short", day: "numeric", month: "short" });
     var p = day.split("-").map(Number), name = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][new Date(p[0], p[1] - 1, p[2]).getDay()];
     return name + ", " + p[2] + "." + p[1] + "." + (day.slice(0, 4) === shift(0).slice(0, 4) ? "" : p[0]);
   }
-  function part(e) { return (e.season ? "Staffel " + e.season + ", " : "") + (e.number ? "Folge " + e.number : "Special") + (e.title && !/^(Episode|Folge) \d+$/.test(e.title) ? ": " + e.title : ""); }
+  function part(e) { return (e.season ? T("Staffel {0}", e.season) + ", " : "") + (e.number ? T("Folge {0}", e.number) : T("Special")) + (e.title && !/^(Episode|Folge) \d+$/.test(e.title) ? ": " + e.title : ""); }
   function follows(o) { return o.state !== "Dropped" && (o.kind === "Serie" || o.kind === "Anime" || o.kind === "Film" && o.state !== "Completed"); }
   function ownNews() { // [{ o, date, text }], nach Datum
     var out = [];
     Store.all().filter(follows).forEach(function (o) {
-      ((news.own[o.id] || {}).list || []).forEach(function (e) { if (e.date) out.push({ o: o, date: e.date, text: o.kind === "Film" ? (e.german ? "Filmstart in Deutschland" : "Premiere") : part(e) }); });
+      ((news.own[o.id] || {}).list || []).forEach(function (e) { if (e.date) out.push({ o: o, date: e.date, text: o.kind === "Film" ? T(e.german ? "Filmstart in Deutschland" : "Premiere") : part(e) }); });
     });
     return out.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   }
@@ -439,27 +488,27 @@
   }
   function soonBox() { // kurze Fassung für die Startseite
     var soon = ownNews().filter(function (n) { return n.date >= shift(-2) && n.date <= shift(14); }).slice(0, 3);
-    return soon.length ? '<h2>Neues</h2><div class="hits">' + soon.map(newsRow).join("") + '</div><a class="more" href="' + link("neues") + '">Alle Neuigkeiten' + icon("right") + "</a>" : "";
+    return soon.length ? '<h2>' + T("Neues") + '</h2><div class="hits">' + soon.map(newsRow).join("") + '</div><a class="more" href="' + link("neues") + '">' + T("Alle Neuigkeiten") + icon("right") + "</a>" : "";
   }
   function pageNews() {
     var day = shift(view.day || 0), own = ownNews(), old = own.filter(function (n) { return n.date < shift(0) && n.date >= shift(-14); }).reverse(), next = own.filter(function (n) { return n.date >= shift(0); });
     var air = news.air[day] || { wait: true }, films = news.films || { wait: true }, today = shift(0);
-    var again = ' lassen sich gerade nicht laden. <button type="button" class="more" data-do="news-again">Noch einmal versuchen</button></p>';
+    var again = ' <button type="button" class="more" data-do="news-again">' + T("Noch einmal versuchen") + '</button></p>';
     function airList(kind) {
-      return air[kind] && air[kind].length ? "<h3>" + MANY[kind] + '</h3><div class="hits">' + air[kind].map(function (x) { return hit(Object.assign({}, x.hit, { extra: part(x) })); }).join("") + "</div>" : "";
+      return air[kind] && air[kind].length ? "<h3>" + T(MANY[kind]) + '</h3><div class="hits">' + air[kind].map(function (x) { return hit(Object.assign({}, x.hit, { extra: part(x) })); }).join("") + "</div>" : "";
     }
     function filmList(head, all) {
       return all.length ? "<h3>" + head + '</h3><div class="hits">' + all.map(function (f) { return hit(Object.assign({}, f, { extra: when(f.date) })); }).join("") + "</div>" : "";
     }
-    return "<h1>Neues</h1><h2>Deine Titel</h2>"
-      + (next.length ? '<h3>Kommt bald</h3><div class="hits">' + next.slice(0, 20).map(newsRow).join("") + "</div>" : "")
-      + (old.length ? '<h3>Gerade erschienen</h3><div class="hits">' + old.map(newsRow).join("") + "</div>" : "")
-      + (next.length || old.length ? "" : '<p class="quiet">' + (news.busy ? "Wird geladen…" : "Zu deinen Serien, Anime und Filmen ist gerade nichts angekündigt.") + "</p>")
-      + '<h2>Läuft gerade</h2><div class="chips">' + [["-1", "Gestern"], ["0", "Heute"], ["1", "Morgen"]].map(function (d) { return chip(d[1], String(view.day || 0) === d[0], "day", d[0]); }).join("") + "</div>"
-      + (air.wait ? '<p class="quiet">Wird geladen…</p>' : air.error ? '<p class="quiet">Die Sendungen' + again : airList("Anime") + airList("Serie") || '<p class="quiet">An diesem Tag läuft nichts Bekanntes.</p>')
-      + "<h2>Kinofilme</h2>" + (films.wait ? '<p class="quiet">Wird geladen…</p>' : films.error ? '<p class="quiet">Die Filme' + again
-        : filmList("Neu im Kino", films.list.filter(function (f) { return f.date <= today; }).reverse().slice(0, 12)) + filmList("Demnächst", films.list.filter(function (f) { return f.date > today; }).slice(0, 14)))
-      + '<p class="quiet source">Folgen und Sendungen: <a href="https://www.tvmaze.com" target="_blank" rel="noopener">TVmaze</a>, Lizenz <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Filmstarts: Wikidata, einzelne können fehlen oder sich verschieben.</p>';
+    return "<h1>" + T("Neues") + "</h1><h2>" + T("Deine Titel") + "</h2>"
+      + (next.length ? '<h3>' + T("Kommt bald") + '</h3><div class="hits">' + next.slice(0, 20).map(newsRow).join("") + "</div>" : "")
+      + (old.length ? '<h3>' + T("Gerade erschienen") + '</h3><div class="hits">' + old.map(newsRow).join("") + "</div>" : "")
+      + (next.length || old.length ? "" : '<p class="quiet">' + (news.busy ? T("Wird geladen…") : T("Zu deinen Serien, Anime und Filmen ist gerade nichts angekündigt.")) + "</p>")
+      + '<h2>' + T("Läuft gerade") + '</h2><div class="chips">' + [["-1", "Gestern"], ["0", "Heute"], ["1", "Morgen"]].map(function (d) { return chip(T(d[1]), String(view.day || 0) === d[0], "day", d[0]); }).join("") + "</div>"
+      + (air.wait ? '<p class="quiet">' + T("Wird geladen…") + '</p>' : air.error ? '<p class="quiet">' + T("{0} lassen sich gerade nicht laden.", T("Die Sendungen")) + again : airList("Anime") + airList("Serie") || '<p class="quiet">' + T("An diesem Tag läuft nichts Bekanntes.") + '</p>')
+      + "<h2>" + T("Kinofilme") + "</h2>" + (films.wait ? '<p class="quiet">' + T("Wird geladen…") + '</p>' : films.error ? '<p class="quiet">' + T("{0} lassen sich gerade nicht laden.", T("Die Filme")) + again
+        : filmList(T("Neu im Kino"), films.list.filter(function (f) { return f.date <= today; }).reverse().slice(0, 12)) + filmList(T("Demnächst"), films.list.filter(function (f) { return f.date > today; }).slice(0, 14)))
+      + '<p class="quiet source">' + T("Folgen und Sendungen: {0}, Lizenz {1}. Filmstarts: Wikidata, einzelne können fehlen oder sich verschieben.", out("https://www.tvmaze.com", "TVmaze"), BYSA) + "</p>";
   }
   function newsChanged() {
     if (path() === "neues") draw(true);
@@ -519,12 +568,12 @@
     var kinds = KINDS.filter(function (k) { return Store.all().some(function (i) { return i.kind === k && i.state === "Watchlist"; }); });
     var o = all.filter(function (i) { return i.id === view.pick; })[0] || all[Math.floor(Math.random() * all.length)];
     view.pick = o ? o.id : null;
-    return '<div class="one today"><h1>Was heute?</h1><div class="chips">' + chip("Alles", !m.kind, "mood", "") + kinds.map(function (k) { return chip(k, m.kind === k, "mood", k); }).join("")
-      + '</div><div class="chips">' + chip("Egal wie lang", !m.short, "short", "") + chip("Bis 60 Minuten", m.short, "short", "1") + "</div>"
-      + (o ? '<a class="pickd" href="' + link("t/" + o.id) + '">' + cover(o) + "<strong>" + esc(o.title) + "</strong><span>" + info(o) + (o.minutes ? ", " + o.minutes + " Minuten" : "") + "</span></a>"
-        + '<button type="button" class="primary" data-do="state" data-id="' + o.id + '" data-v="In-progress">Damit anfangen</button>'
-        + (all.length > 1 ? '<button type="button" class="plain" data-do="again-pick">Anderen Vorschlag zeigen</button>' : "")
-        : '<p class="quiet">Auf deiner Watchlist passt gerade nichts dazu.</p><a class="primary" href="' + link("neu") + '">' + icon("plus") + "Titel hinzufügen</a>") + "</div>";
+    return '<div class="one today"><h1>' + T("Was heute?") + '</h1><div class="chips">' + chip(T("Alles"), !m.kind, "mood", "") + kinds.map(function (k) { return chip(T(k), m.kind === k, "mood", k); }).join("")
+      + '</div><div class="chips">' + chip(T("Egal wie lang"), !m.short, "short", "") + chip(T("Bis 60 Minuten"), m.short, "short", "1") + "</div>"
+      + (o ? '<a class="pickd" href="' + link("t/" + o.id) + '">' + cover(o) + "<strong>" + esc(o.title) + "</strong><span>" + info(o) + (o.minutes ? ", " + T("{0} Minuten", o.minutes) : "") + "</span></a>"
+        + '<button type="button" class="primary" data-do="state" data-id="' + o.id + '" data-v="In-progress">' + T("Damit anfangen") + '</button>'
+        + (all.length > 1 ? '<button type="button" class="plain" data-do="again-pick">' + T("Anderen Vorschlag zeigen") + '</button>' : "")
+        : '<p class="quiet">' + T("Auf deiner Watchlist passt gerade nichts dazu.") + '</p><a class="primary" href="' + link("neu") + '">' + icon("plus") + T("Titel hinzufügen") + "</a>") + "</div>";
   }
 
   // ---------- Jahresrückblick ----------
@@ -536,40 +585,44 @@
     var mine = done.filter(function (i) { return i.done.slice(0, 4) === y; }).sort(function (a, b) { return a.done < b.done ? 1 : -1; });
     var most = 1, sums = KINDS.map(function (k) { var n = mine.filter(function (i) { return i.kind === k; }).length; most = Math.max(most, n); return n; });
     var best = mine.filter(function (i) { return i.rating; }).sort(function (a, b) { return b.rating - a.rating; }).slice(0, 5);
-    return "<h1>Jahresrückblick</h1>" + (list.length > 1 ? '<div class="chips">' + list.map(function (x) { return chip(x, x === y, "year", x); }).join("") + "</div>" : "")
-      + (mine.length ? "<p class=\"sum\">" + (mine.length === 1 ? "Ein Titel" : mine.length + " Titel") + " beendet in " + y + "</p><div class=\"bars\">" + KINDS.map(function (k, n) {
-        return "<span>" + MANY[k] + '</span><div><i style="width:' + sums[n] / most * 100 + '%"></i></div><b>' + sums[n] + "</b>";
-      }).join("") + "</div>" + (best.length ? '<h2>Favoriten</h2><div class="grid">' + best.map(tile).join("") + "</div>" : "") + '<h2>Alle beendeten Titel</h2><div class="grid">' + mine.map(tile).join("") + "</div>"
-        : '<p class="quiet">' + y + " hast du noch nichts beendet. Setz einen Titel auf Completed, dann erscheint er hier.</p>");
+    return "<h1>" + T("Jahresrückblick") + "</h1>" + (list.length > 1 ? '<div class="chips">' + list.map(function (x) { return chip(x, x === y, "year", x); }).join("") + "</div>" : "")
+      + (mine.length ? "<p class=\"sum\">" + T(mine.length === 1 ? "Ein Titel beendet in {1}" : "{0} Titel beendet in {1}", mine.length, y) + "</p><div class=\"bars\">" + KINDS.map(function (k, n) {
+        return "<span>" + T(MANY[k]) + '</span><div><i style="width:' + sums[n] / most * 100 + '%"></i></div><b>' + sums[n] + "</b>";
+      }).join("") + "</div>" + (best.length ? '<h2>' + T("Am besten bewertet") + '</h2><div class="grid">' + best.map(tile).join("") + "</div>" : "") + '<h2>' + T("Alle beendeten Titel") + '</h2><div class="grid">' + mine.map(tile).join("") + "</div>"
+        : '<p class="quiet">' + T("{0} hast du noch nichts beendet. Setz einen Titel auf {1}, dann erscheint er hier.", y, T("Completed")) + "</p>");
   }
 
   // ---------- Einstellungen ----------
+  function languages() {
+    return '<div class="chips looks" role="group" aria-label="' + T("Sprache") + '">' + [["", T("Wie das Gerät")]].concat(LANGS).map(function (l) {
+      return '<button type="button" class="chip"' + (l[0] ? ' lang="' + l[0] + '"' : "") + ' aria-pressed="' + (LANG_WISH === l[0]) + '" data-do="language" data-v="' + l[0] + '">' + l[1] + "</button>";
+    }).join("") + '</div><p class="quiet">' + T("Beschreibungen aus Wikipedia kommen in dieser Sprache, sobald du einen Titel öffnest. Gespeicherte Titelnamen bleiben, wie sie sind.") + "</p>";
+  }
   function looks(what, label, list) {
     var now = setLook()[what];
-    return "<h3>" + label + '</h3><div class="chips looks" role="group" aria-label="' + label + '">' + list.map(function (l) {
-      return '<button type="button" class="chip" aria-pressed="' + (now === l[0]) + '" data-do="look-as" data-id="' + what + '" data-v="' + l[0] + '">' + l[1] + "</button>";
+    return "<h3>" + T(label) + '</h3><div class="chips looks" role="group" aria-label="' + T(label) + '">' + list.map(function (l) {
+      return '<button type="button" class="chip" aria-pressed="' + (now === l[0]) + '" data-do="look-as" data-id="' + what + '" data-v="' + l[0] + '">' + T(l[1]) + "</button>";
     }).join("") + "</div>";
   }
   function pageMore() {
     var last = Store.lastBackup();
-    return '<div class="one"><h1>Einstellungen</h1><div class="phone-only">' + (demo ? "" : '<a class="row" href="' + link("heute") + '">' + icon("dice") + "Was heute?</a>" + '<a class="row" href="' + link("personen") + '">' + icon("Person") + "Personen</a>") + '<a class="row" href="' + link("jahr") + '">' + icon("trophy") + 'Jahresrückblick</a></div><h2>Sicherung</h2><p>Deine ' + Store.all().length
-      + " Titel " + (demo ? "sind in deinem Claude-Konto gespeichert. Du siehst sie auf jedem Gerät, auf dem du angemeldet bist. Mit einer Sicherungsdatei hast du zusätzlich eine eigene Kopie."
-        : "liegen nur in dieser App. Wenn du die App löschst, sind sie weg. Mit einer Sicherungsdatei holst du sie zurück oder nimmst sie auf ein anderes Gerät mit.") + "</p><p class=\"quiet\">"
-      + (last ? "Letzte Sicherung: " + last.split("-").reverse().join(".") : "Noch keine Sicherung") + '</p><button type="button" class="primary" data-do="backup">' + icon("share") + 'Sicherungsdatei speichern</button>'
-      + '<label class="plain file">Sicherungsdatei laden<input type="file" id="file" accept=".json,.txt,application/json,text/plain"></label>'
-      + '<details><summary>Sicherung als Text</summary><p>Falls Dateien auf deinem Gerät nicht gehen: Kopiere den Text in eine Notiz. Zum Laden fügst du ihn hier wieder ein.</p><form data-form="text"><textarea name="raw" rows="6" aria-label="Sicherung als Text">'
-      + '</textarea><button type="button" class="plain" data-do="fill">Meine Titel als Text zeigen</button><button class="plain">Text laden</button></form></details>'
-      + (window.setLook ? "<h2>Anzeige</h2>" + looks("look", "Aussehen", [["", "Wie das Gerät"], ["light", "Hell"], ["dark", "Dunkel"]])
+    return '<div class="one"><h1>' + T("Einstellungen") + '</h1><div class="phone-only">' + (demo ? "" : '<a class="row" href="' + link("heute") + '">' + icon("dice") + T("Was heute?") + "</a>" + '<a class="row" href="' + link("personen") + '">' + icon("Person") + T("Personen") + "</a>") + '<a class="row" href="' + link("jahr") + '">' + icon("trophy") + T("Jahresrückblick") + '</a></div><h2>' + T("Sicherung") + '</h2><p>' + (demo ? "Deine Titel sind in deinem Claude-Konto gespeichert. Du siehst sie auf jedem Gerät, auf dem du angemeldet bist. Mit einer Sicherungsdatei hast du zusätzlich eine eigene Kopie."
+        : T("Deine {0} Titel liegen nur in dieser App. Wenn du die App löschst, sind sie weg. Mit einer Sicherungsdatei holst du sie zurück oder nimmst sie auf ein anderes Gerät mit.", Store.all().length)) + "</p><p class=\"quiet\">"
+      + (last ? T("Letzte Sicherung: {0}", dateText(last)) : T("Noch keine Sicherung")) + '</p><button type="button" class="primary" data-do="backup">' + icon("share") + T("Sicherungsdatei speichern") + '</button>'
+      + '<label class="plain file">' + T("Sicherungsdatei laden") + '<input type="file" id="file" accept=".json,.txt,application/json,text/plain"></label>'
+      + '<details><summary>' + T("Sicherung als Text") + '</summary><p>' + T("Falls Dateien auf deinem Gerät nicht gehen: Kopiere den Text in eine Notiz. Zum Laden fügst du ihn hier wieder ein.") + '</p><p>' + T("Eigene Bilder sind nur in der Sicherungsdatei dabei.") + '</p><form data-form="text"><textarea name="raw" rows="6" aria-label="' + T("Sicherung als Text") + '">'
+      + '</textarea><button type="button" class="plain" data-do="fill">' + T("Meine Titel als Text zeigen") + '</button><button class="plain">' + T("Text laden") + '</button></form></details>'
+      + (demo ? "" : "<h2>" + T("Sprache") + "</h2>" + languages()) + (window.setLook ? "<h2>" + T("Anzeige") + "</h2>" + looks("look", "Aussehen", [["", "Wie das Gerät"], ["light", "Hell"], ["dark", "Dunkel"]])
         + looks("text", "Schriftgröße", [["", ios ? "Wie das Gerät" : "Normal"], ["1.25", "Groß"], ["1.5", "Sehr groß"]]) + looks("contrast", "Kontrast", [["", "Wie das Gerät"], ["more", "Stark"]])
-        + '<p class="quiet">„Bewegung reduzieren“ und VoiceOver übernimmt die App von selbst aus den Einstellungen deines Geräts.</p>' : "")
-      + '<h2>Woher die Daten kommen</h2><p>' + (demo ? demo.sources + " Diese private Fassung bringt " + demo.hits.length + " Titel fest mit und fragt beim Suchen niemanden." : SOURCES + "</p><p>Beim Suchen geht nur dein Suchwort dorthin. Deine Liste bleibt auf dem Gerät.") + "</p>" + (demo ? "" : '<h2>Version ' + esc(VERSION.nr) + "</h2><p>Neu: " + VERSION.neu.map(esc).join(". ") + '.</p><button type="button" class="plain" data-do="look">Nach neuer Version suchen</button>') + "</div>";
+        + '<p class="quiet">' + T("„Bewegung reduzieren“ und VoiceOver übernimmt die App von selbst aus den Einstellungen deines Geräts.") + '</p>' : "")
+      + '<h2>' + T("Woher die Daten kommen") + '</h2><p>' + (demo ? demo.sources + " Diese private Fassung bringt " + demo.hits.length + " Titel fest mit und fragt beim Suchen niemanden." : sources() + "</p><p>" + T("Beim Suchen geht nur dein Suchwort dorthin. Deine Liste bleibt auf dem Gerät.") + "") + "</p>" + (demo ? "" : '<h2>' + T("Version {0}", esc(VERSION.nr)) + "</h2><p>" + T("Neu: {0}.", newsOf(VERSION)) + '</p><button type="button" class="plain" data-do="look">' + T("Nach neuer Version suchen") + '</button>') + "</div>";
   }
 
   // ---------- Ablauf ----------
   var trail = [], places = {}; // besuchte Seiten und wie weit dort gescrollt war
   function name(p) {
     var part = p.split("/"), o = part[0] === "t" ? Store.get(part[1]) : part[0] === "p" ? findPerson(part[1]) : null;
-    return o ? o.title || o.name : part[0] === "k" ? MANY[part[1]] : { alle: "Alle Medien", neu: "Titel hinzufügen", personen: "Personen", neues: "Neues", heute: "Was heute?", jahr: "Jahresrückblick", mehr: "Einstellungen" }[p];
+    return o ? o.title || o.name : T(part[0] === "k" ? MANY[part[1]] : { alle: T("Alle Medien"), neu: T("Titel hinzufügen"), personen: T("Personen"), neues: T("Neues"), heute: T("Was heute?"), jahr: T("Jahresrückblick"), mehr: T("Einstellungen") }[p] || "");
   }
   // Nach dem Neuzeichnen steht der Fokus wieder auf demselben Knopf, wichtig für VoiceOver und Tastatur.
   function focused() {
@@ -593,8 +646,20 @@
       return h === "start" ? "" : h.replace(/^([ktp])-/, "$1/");
     } catch (e) { return ""; }
   }
+  // Wird die Seite beim Ausfüllen neu gezeichnet, bleiben die Eingaben stehen.
+  function halfDone() {
+    var f = $main.querySelector("details[open] > [data-form=edit]"), was = {};
+    if (!f) return function () {};
+    [].forEach.call(f.elements, function (e) { if (e.name) was[e.name] = e.value; });
+    return function () {
+      var n = $main.querySelector("[data-form=edit]");
+      if (!n || n.getAttribute("data-id") !== f.getAttribute("data-id")) return;
+      n.parentNode.open = true;
+      [].forEach.call(n.elements, function (e) { if (e.name && e.name in was) e.value = was[e.name]; });
+    };
+  }
   function draw(keep, to) {
-    var p = path(), y = window.pageYOffset, refocus = to === undefined ? focused() : null, part = [p.split("/")[0], p.split("/").slice(1).join("/")];
+    var p = path(), y = window.pageYOffset, refocus = to === undefined ? focused() : null, refill = keep ? halfDone() : null, part = [p.split("/")[0], p.split("/").slice(1).join("/")];
     drawNav(p);
     $main.className = part[0];
     if (p === "neu") { $main.innerHTML = pageAdd(); search(); }
@@ -610,6 +675,7 @@
     else $main.innerHTML = pageStart();
     drawUpdate();
     if (view.find) drawFound();
+    if (refill) refill();
     var title = name(p);
     document.title = title ? title + " – Media Manager" : "Media Manager";
     if (refocus) refocus();
@@ -636,18 +702,18 @@
       return fresh;
     });
   }
+  function newsOf(v) { return (LANG !== "de" && v["in"] && v["in"][LANG] || v.neu || []).map(esc).join(". "); }
   function drawUpdate() {
     var old = document.getElementById("update");
     if (old) old.parentNode.removeChild(old);
     if (!fresh) return;
-    $main.insertAdjacentHTML("afterbegin", '<div id="update"><div><strong>Version ' + esc(fresh.nr) + " ist da</strong><span>" + (fresh.neu || []).map(esc).join(". ")
-      + '. Deine Titel bleiben erhalten.</span></div><button type="button" class="primary" data-do="update">Aktualisieren</button></div>');
+    $main.insertAdjacentHTML("afterbegin", '<div id="update"><div><strong>' + T("Version {0} ist da", esc(fresh.nr)) + "</strong><span>" + newsOf(fresh) + ". " + T("Deine Titel bleiben erhalten.") + '</span></div><button type="button" class="primary" data-do="update">' + T("Aktualisieren") + '</button></div>');
   }
   function drawFound() {
     var box = document.getElementById("found"), q = view.find.trim().toLowerCase();
     if (!box) return;
     var r = q ? Store.all().filter(function (i) { return (i.title + " " + i.by).toLowerCase().indexOf(q) >= 0; }) : [];
-    box.innerHTML = !q ? "" : r.length ? '<div class="grid">' + r.map(tile).join("") + "</div>" : '<p class="quiet">Kein gespeicherter Titel passt zu „' + esc(view.find) + "“.</p>";
+    box.innerHTML = !q ? "" : r.length ? '<div class="grid">' + r.map(tile).join("") + "</div>" : '<p class="quiet">' + T("Kein gespeicherter Titel passt zu „{0}“.", esc(view.find)) + "</p>";
     if (q) say(amount(r.length, "Titel gefunden", "Titel gefunden"));
     document.body.classList.toggle("finding", !!q);
   }
@@ -667,9 +733,9 @@
       if ($toast.contains(document.activeElement)) hide = setTimeout(away, 5000); else $toast.className = "";
     }, label ? 20000 : 7000);
   }
-  function full() { toast("Speichern ging nicht. Der Speicher der App ist voll oder gesperrt."); }
+  function full() { toast(T("Speichern ging nicht. Der Speicher der App ist voll oder gesperrt.")); }
   function open(id) { location.hash = link("t/" + id); }
-  function finished(o) { toast(o.title + " ist fertig.", path() === "t/" + o.id || o.rating ? "" : "Bewerten", function () { open(o.id); }); }
+  function finished(o) { toast(T("{0} ist fertig.", o.title), path() === "t/" + o.id || o.rating ? "" : T("Bewerten"), function () { open(o.id); }); }
 
   var actions = {
     tab: function (b) { view.tab[b.parentNode.getAttribute("data-key")] = b.getAttribute("data-v"); draw(true); },
@@ -692,12 +758,20 @@
       if (v === "Completed") finished(o);
     },
     rate: function (b, id, v) { if (!Store.update(id, { rating: Store.get(id).rating === Number(v) ? 0 : Number(v) })) full(); draw(true); },
-    ranked: function (b, id) { Store.setRank(id, !Store.get(id).rank); draw(true); },
+    ranked: function (b, id) { 
+      var o = Store.get(id);
+      if (!o.rank && Store.ranked(o.kind).length >= 50) return toast(T("Die Rangliste ist voll, sie hat 50 Plätze."), T("Zur Rangliste"), function () { location.hash = link("k/" + o.kind); });
+      Store.setRank(id, !o.rank);
+      o = Store.get(id);
+      draw(true);
+      if (o.rank) toast(T("Platz {0} in der Rangliste", o.rank), T("Zur Rangliste"), function () { location.hash = link("k/" + o.kind); });
+    },
     rank: function (b, id, v) { Store.moveRank(id, Number(v)); draw(true); },
+    ranks: function (b, id, v) { view.ranks[v] = !view.ranks[v]; draw(true); },
     remove: function (b, id) {
       var o = Store.remove(id);
       location.hash = link("k/" + o.kind);
-      toast(o.title + " ist gelöscht.", "Rückgängig", function () { Store.restore(o); draw(true); });
+      toast(T("{0} ist gelöscht.", o.title), T("Rückgängig"), function () { Store.restore(o); draw(true); });
     },
     back: function () { location.hash = link(trail[trail.length - 2] || ""); },
     later: function () {
@@ -708,6 +782,10 @@
       var h = $main.querySelector("h1") || $main;
       h.setAttribute("tabindex", "-1");
       h.focus();
+    },
+    language: function (b, id, v) {
+      try { localStorage.setItem("media-manager-lang", v || "auto"); } catch (e) { return full(); }
+      location.reload();
     },
     "look-as": function (b, what, v) {
       try { if (v) localStorage.setItem("media-manager-" + what, v); else localStorage.removeItem("media-manager-" + what); } catch (e) { return full(); }
@@ -721,7 +799,7 @@
       if (!p) return;
       if (!Store.keepPerson(p, on)) return full();
       b.setAttribute("aria-pressed", on);
-      toast(p.name + (on ? " ist bei deinen Personen gespeichert." : " ist nicht mehr gespeichert."));
+      toast(T(on ? "{0} ist bei deinen Personen gespeichert." : "{0} ist nicht mehr gespeichert.", p.name));
       if (path() === "personen") drawPeople();
     },
     "person-again": function (b, id) { delete persons[id]; draw(true); },
@@ -736,7 +814,7 @@
         if (!o) { b.disabled = false; return full(); }
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
         if (path() === "neu") drawHits(); else draw(true);
-        toast(o.title + " steht jetzt auf deiner Watchlist.", "Öffnen", function () { open(o.id); });
+        toast(T("{0} steht jetzt auf deiner Watchlist.", o.title), T("Öffnen"), function () { open(o.id); });
       });
     },
     mood: function (b, id, v) { view.mood.kind = v; view.pick = null; draw(true); },
@@ -749,7 +827,7 @@
     year: function (b, id, v) { view.year = v; draw(true); },
     look: function (b) {
       b.disabled = true;
-      look().then(function (v) { if (!v) toast("Du hast schon die neueste Version."); }, function () { toast("Das ging nicht. Prüfe die Internetverbindung und versuch es noch einmal."); })
+      look().then(function (v) { if (!v) toast(T("Du hast schon die neueste Version.")); }, function () { toast(T("Das ging nicht. Prüfe die Internetverbindung und versuch es noch einmal.")); })
         .then(function () { b.disabled = false; });
     },
     update: function (b) {
@@ -764,21 +842,22 @@
       }
       load("?" + fresh.nr).then(function () { return load(""); }).then(function () { location.reload(); }, function () {
         b.disabled = false;
-        toast("Das ging nicht. Prüfe die Internetverbindung und versuch es noch einmal.");
+        toast(T("Das ging nicht. Prüfe die Internetverbindung und versuch es noch einmal."));
       });
     },
+    "no-picture": function (b, id) { view.picture = { id: id, data: "" }; drawPicture(id); },
     fill: function (b) { var t = b.form.elements.raw; t.value = Store.backupText(); t.focus(); t.select(); },
     backup: function () {
       if (demo) return demo.download("media-manager-" + Store.today() + ".json", Store.backupText()).then(function () { Store.markBackup(); draw(true); },
         function () { toast("Es wurde keine Datei gespeichert. Du kannst auch „Sicherung als Text“ nehmen."); });
-      var name = "media-manager-" + Store.today() + ".json", raw = Store.backupText(), file = null;
+      var name = "media-manager-" + Store.today() + ".json", raw = Store.backupText(Own && Object.keys(Own.all()).length ? Own.all() : null), file = null;
       function ok() { Store.markBackup(); draw(true); }
       try { file = new File([raw], name.replace(".json", ".txt"), { type: "text/plain" }); } catch (e) { /* alter Browser */ }
       if (ios && file && navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file] }).then(ok, function (e) { if (e.name !== "AbortError") toast("Teilen ging nicht. Nimm „Sicherung als Text“."); });
+        navigator.share({ files: [file] }).then(ok, function (e) { if (e.name !== "AbortError") toast(T("Teilen ging nicht. Nimm „Sicherung als Text“.")); });
         return;
       }
-      if (ios && standalone) { toast("Dein Gerät kann hier keine Datei speichern. Nimm „Sicherung als Text“."); return; }
+      if (ios && standalone) { toast(T("Dein Gerät kann hier keine Datei speichern. Nimm „Sicherung als Text“.")); return; }
       var a = document.createElement("a"), url = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
       a.href = url; a.download = name;
       document.body.appendChild(a); a.click(); a.remove();
@@ -786,12 +865,22 @@
       ok();
     }
   };
+  // Eigene Bilder aus der Sicherung, auch wenn der Titel hier eine andere Kennung hat.
+  function loadPictures(d) {
+    if (!Own || !d.pictures || typeof d.pictures !== "object") return;
+    var jobs = d.items.filter(function (i) { return i && Own.valid(d.pictures[i.id]); }).map(function (i) {
+      var o = Store.get(i.id) || Store.bySrc(i.src);
+      return o && !Own.get(o.id) ? Own.set(o.id, d.pictures[i.id]) : null;
+    });
+    Promise.all(jobs).then(function () { draw(true); }, function () { draw(true); toast(T("Nicht alle eigenen Bilder ließen sich speichern. Der Speicher ist voll oder gesperrt.")); });
+  }
   function load(raw) {
     try {
       var r = Store.importText(raw);
+      loadPictures(JSON.parse(raw));
       draw();
-      toast(r.added || r.updated ? r.added + " Titel übernommen" + (r.updated ? ", " + r.updated + " aktualisiert." : ".") : "Diese Titel sind alle schon da.", "Zum Start", function () { location.hash = link(""); });
-    } catch (e) { toast(e.message === "Speicher voll" ? "Der Speicher der App ist voll. Es wurde nichts übernommen." : "Das ist keine Sicherung aus dem Media Manager. Es wurde nichts geändert."); }
+      toast(r.added || r.updated ? T(r.updated ? "{0} Titel übernommen, {1} aktualisiert." : "{0} Titel übernommen.", r.added, r.updated) : T("Diese Titel sind alle schon da."), T("Zum Start"), function () { location.hash = link(""); });
+    } catch (e) { toast(e.message === "Speicher voll" ? T("Der Speicher der App ist voll. Es wurde nichts übernommen.") : T("Das ist keine Sicherung aus dem Media Manager. Es wurde nichts geändert.")); }
   }
 
   document.addEventListener("click", function (e) {
@@ -818,11 +907,22 @@
     var t = e.target, what = t.getAttribute("data-change"), id = t.getAttribute("data-id");
     if (what === "genre") { view.genre[t.getAttribute("data-key")] = t.value; draw(true); }
     else if (what === "now") actions.step(t, id, (parseInt(t.value, 10) || 0) - Store.get(id).now);
+    else if (what === "picture" && t.files[0]) {
+      Own.read(t.files[0]).then(function (data) { view.picture = { id: id, data: data }; drawPicture(id); say(T("Bild ausgewählt")); },
+        function () { t.value = ""; toast(T("Dieses Bild ließ sich nicht lesen. Nimm ein anderes, zum Beispiel ein Foto oder Bildschirmfoto.")); });
+    }
+    else if (what === "place") {
+      Store.placeRank(id, Number(t.value));
+      draw(true);
+      say(T("Platz {0} in der Rangliste", Store.get(id).rank));
+      var again = $main.querySelector('.place[data-id="' + id + '"]');
+      if (again) again.focus({ preventScroll: true });
+    }
     else if (what === "done") { Store.update(id, { done: t.value }); }
     else if (t.id === "file" && t.files[0]) {
       var r = new FileReader();
       r.onload = function () { load(String(r.result)); };
-      r.onerror = function () { toast("Die Datei ließ sich nicht lesen."); };
+      r.onerror = function () { toast(T("Die Datei ließ sich nicht lesen.")); };
       r.readAsText(t.files[0]);
     }
   });
@@ -832,12 +932,16 @@
     e.preventDefault();
     if (what === "text") return load(el.raw.value);
     var o = { title: el.title.value.trim(), kind: el.kind.value, year: el.year.value.trim(), total: el.total.value, where: el.where.value.trim(), cover: el.cover.value.trim(), link: el.link.value.trim(),
-      genres: el.genres.value.split(",").map(function (g) { return g.trim(); }).filter(Boolean) };
-    if (!o.title) return toast("Gib einen Titel ein.");
+      genres: el.genres.value.split(",").map(function (g) { return UNT(g.trim()); }).filter(Boolean) };
+    if (!o.title) return toast(T("Gib einen Titel ein."));
     var item = what === "new" ? Store.add(o) : Store.update(f.getAttribute("data-id"), o);
     if (!item) return full();
-    if (what === "new") { view.q = ""; open(item.id); toast(item.title + " steht jetzt auf deiner Watchlist."); }
-    else { draw(true); toast("Gespeichert."); }
+    var pic = Own && view.picture && view.picture.id === (what === "new" ? "new" : item.id) ? view.picture : null;
+    view.picture = null;
+    (pic ? Own.set(item.id, pic.data) : Promise.resolve()).then(function () { return ""; }, function () { return " " + T("Das Bild ließ sich nicht speichern, der Speicher ist voll oder gesperrt."); }).then(function (but) {
+      if (what === "new") { view.q = ""; open(item.id); toast(T("{0} steht jetzt auf deiner Watchlist.", item.title) + but); }
+      else { if (f.parentNode) f.parentNode.open = false; draw(true); toast(T("Gespeichert.") + but); }
+    });
   });
   // Fehlende Cover ausblenden, dann bleibt die Farbfläche mit dem Titel.
   document.addEventListener("error", function (e) { 
@@ -866,6 +970,7 @@
     places[last] = window.pageYOffset;
     if (back) trail.pop(); else trail.push(p);
     view.find = "";
+    view.picture = null;
     document.body.classList.remove("finding");
     draw(false, back ? places[p] : 0); // beim Zurückgehen wieder an dieselbe Stelle
   });
@@ -882,8 +987,16 @@
     if (box) box.innerHTML = demo.warning();
     if ((news || !Store.all().length) && !typing && path() !== "neu") draw(true);
   });
+  document.querySelector(".skip").textContent = T("Zum Inhalt springen");
+  $nav.setAttribute("aria-label", T("Bereiche"));
   trail.push(path());
   draw();
+  if (Own) Own.ready.then(function () {
+    var ids = Object.keys(Own.all());
+    // Bilder gelöschter Titel erst beim nächsten Start wegräumen, solange geht „Rückgängig“.
+    ids.filter(function (id) { return !Store.get(id); }).forEach(function (id) { Own.set(id, "").catch(function () {}); });
+    if (ids.length) draw(true);
+  });
   setTimeout(fillLogos, 3000);
   setTimeout(loadOwnNews, 2000);
 })();
