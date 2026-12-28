@@ -339,6 +339,14 @@ var Sources = (function () {
   function calm(n) { // "MIURA Kentaro" wird "Miura Kentaro"
     return n.indexOf(" ") < 0 ? n : n.split(" ").map(function (w) { return w.length > 2 && w === w.toUpperCase() ? w.charAt(0) + w.slice(1).toLowerCase() : w; }).join(" ");
   }
+  function published(m, which) { // geschätzte Tage nur als Jahr
+    var p = m.published || {}, d = String(p[which + "_date"] || "").slice(0, 10);
+    return /^\d{4}-\d\d-\d\d$/.test(d) ? (p[which + "_date_is_estimated"] ? d.slice(0, 4) : d) : "";
+  }
+  function reach(v) { // "Vol 113, Chap 1150 (As of EP 1180)" wird "113/1150". Bei mehreren Anime ist die Angabe nicht eindeutig.
+    var m = /^Vol (\d+), Chap (\d+)(?![\d.-])/.exec(v || "");
+    return m && v.indexOf(" / ") < 0 ? m[1] + "/" + m[2] : "";
+  }
   function fromManga(m) {
     var number = function (v) { return Math.floor(Number(v)) || null; }, ani = m.source && m.source.anilist && m.source.anilist.id;
     var german = list(m.titles).filter(function (t) { return t.language === LANG && t.is_primary; })[0], title = german ? german.title : m.title;
@@ -350,6 +358,7 @@ var Sources = (function () {
       cover: m.cover && m.cover.url_template ? m.cover.url_template.replace("{width}", "360").replace("{format}", "jpg") : "",
       by: list(m.authors).concat(list(m.artists)).filter(function (n, i, all) { return all.indexOf(n) === i; }).slice(0, 2).map(calm).join(", "),
       total: number(m.total_chapters), volumes: number(m.final_volume), run: { releasing: "läuft", completed: "fertig", hiatus: "pausiert" }[m.status] || "",
+      began: published(m, "start"), ended: m.status === "releasing" ? "" : published(m, "end"), adapted: m.has_anime === true ? "ja" : m.has_anime === false ? "nein" : "", reach: reach(m.anime && m.anime.end),
       genres: mangaGenres(m.genres), text: plain(m.description) };
   }
   function mangas(q) {
@@ -366,7 +375,27 @@ var Sources = (function () {
     });
     else load = mangas(item.title).then(function (all) { return all.filter(function (h) { return h.title.toLowerCase() === item.title.toLowerCase(); })[0]; });
     return load.then(function (h) {
-      return { sure: !!m, found: h ? { total: h.total, volumes: h.volumes, run: h.run, cover: h.cover, by: h.by } : {} };
+      return { sure: !!m, found: h ? { total: h.total, volumes: h.volumes, run: h.run, cover: h.cover, by: h.by, began: h.began, ended: h.ended, adapted: h.adapted, reach: h.reach } : {} };
+    });
+  }
+  // Welche Anime es zu einem Manga gibt und wann sie liefen. Serien zuerst, Filme nur, wenn es keine Serie gibt.
+  function animes(item) {
+    var m = /^al:(\d+)$/.exec(item.src);
+    return (m ? ask('SELECT DISTINCT ?w ?wLabel ?t ?s ?e WHERE { ?m wdt:P8731 "' + m[1] + '". { ?w wdt:P144 ?m } UNION { ?m wdt:P4969 ?w } VALUES ?t { wd:Q63952888 wd:Q113671041 wd:Q20650540 } ?w wdt:P31 ?t. { ?w wdt:P580 ?s } UNION { ?w wdt:P577 ?s } OPTIONAL { ?w wdt:P582 ?e }'
+      + ' SERVICE wikibase:label { bd:serviceParam wikibase:language "' + LANG + ',en,mul" } }') : Promise.resolve([])).then(function (rows) {
+      var by = {}, all;
+      rows.forEach(function (b) {
+        var from = b.s.slice(0, 10), to = (b.e || "").slice(0, 10), a = by[b.w];
+        if (!a) by[b.w] = { name: /^Q\d+$/.test(b.wLabel) ? item.title : b.wLabel, from: from, to: to, film: /Q20650540$/.test(b.t) };
+        else { if (from < a.from) a.from = from; if (to > a.to) a.to = to; }
+      });
+      all = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return a.from < b.from ? -1 : 1; });
+      var series = all.filter(function (a) { return !a.film; });
+      if (all.length || item.adapted === "nein") return (series.length ? series : all.slice(0, 1)).slice(0, 6);
+      return shows(item.title).then(function (d) { // sonst zählt bei TVmaze nur derselbe Name
+        return list(d).map(function (x) { return x.show; }).filter(function (x) { return fromShow(x).kind === "Anime" && x.premiered && x.name.toLowerCase() === item.title.toLowerCase(); })
+          .slice(0, 1).map(function (x) { return { name: x.name, from: x.premiered, to: x.ended || "", film: false }; });
+      });
     });
   }
 
@@ -533,5 +562,5 @@ var Sources = (function () {
     });
   }
 
-  return { search: search, details: details, info: info, cast: cast, episodes: episodes, manga: manga, people: people, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
+  return { search: search, details: details, info: info, cast: cast, episodes: episodes, manga: manga, animes: animes, people: people, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
 })();

@@ -25,10 +25,13 @@ var Store = (function () {
       logo: text(o.logo, 250), about: text(o.about, 2000), lang: text(o.lang, 5), aboutLink: web(o.aboutLink), checked: Number(o.checked) || 0,
       scores: (Array.isArray(o.scores) ? o.scores : []).filter(function (s) { return s && s.by && s.value; }).slice(0, 6)
         .map(function (s) { return { by: text(s.by, 40), value: text(s.value, 40), at: text(s.at, 20) }; }),
+      began: when(o.began), ended: when(o.ended), adapted: text(o.adapted, 4), reach: /^\d+\/\d+$/.test(o.reach) ? text(o.reach, 12) : "", animesAt: Number(o.animesAt) || 0,
+      animes: (Array.isArray(o.animes) ? o.animes : []).filter(function (a) { return a && a.name && when(a.from); }).slice(0, 6).map(function (a) { return { name: text(a.name, 200), from: when(a.from), to: when(a.to), film: !!a.film }; }),
       cast: (Array.isArray(o.cast) ? o.cast : []).map(cleanPerson).filter(Boolean).slice(0, 16),
       note: text(o.note, 5000), done: day(o.done), added: Number(o.added) || Date.now(), changed: Number(o.changed) || Date.now()
     };
   }
+  function when(v) { return /^\d{4}(-\d\d-\d\d)?$/.test(v) ? v : ""; } // ein Tag oder nur ein Jahr
   function cleanPerson(p) {
     if (!p || !/^Q\d+$/.test(p.id) || !text(p.name, 200)) return null;
     return { id: p.id, name: text(p.name, 200), role: text(p.role, 200), photo: text(p.photo, 300), added: Number(p.added) || 0 };

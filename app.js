@@ -199,6 +199,7 @@
       + "<h2 class=\"sub\">" + (o.rating ? T("Bewertung: {0} von 10", o.rating) : T("Bewertung")) + '</h2><div class="stars" role="group" aria-label="' + T("Bewertung") + '">' + stars + "</div>"
       + (o.state === "Completed" ? '<h2 class="sub"><label for="done">' + T("Beendet am") + '</label></h2><input type="date" id="done" value="' + o.done + '" data-change="done" data-id="' + id + '">' : "")
       + '<h2 class="sub"><label for="note">' + T("Notiz") + '</label></h2><textarea id="note" rows="3" placeholder="' + T("Notiz schreiben") + '" data-type="note" data-id="' + id + '">' + esc(o.note) + "</textarea>"
+      + '<div id="dates">' + datesBox(o) + "</div>"
       + '<div id="cast">' + castBox(o) + "</div>"
       + '<div id="info">' + infoBox(o) + "</div>"
       + (o.link ? '<p><a class="more" href="' + esc(o.link) + '" target="_blank" rel="noopener noreferrer">' + icon("link") + T("Seite zum Titel öffnen") + "</a></p>" : "")
@@ -286,12 +287,34 @@
       show();
     }, function () { shows[id] = { error: true }; show(); });
   }
+  // Beim Manga: wann er erschien, wann er endete und welche Anime daraus wurden.
+  function datesBox(o) {
+    if (o.kind !== "Manga" || demo || !o.began && !o.ended && !o.adapted && !o.animes.length) return "";
+    function day(d) { return d.length === 4 ? d : dateText(d); }
+    function row(name, value) { return "<li><span>" + name + "</span><strong>" + value + "</strong></li>"; }
+    var to = o.reach.split("/"), now = Store.today();
+    return '<h2 class="sub">' + T("Erscheinung und Anime") + '</h2><ul class="scores dates">' + (o.began ? row(T("Start der Reihe"), day(o.began)) : "")
+      + (o.run === "fertig" ? row(T("Abgeschlossen"), o.ended ? day(o.ended) : T("Ja")) : o.run === "pausiert" ? row(T("Pausiert"), o.ended ? T("seit {0}", day(o.ended)) : T("Ja")) : o.run ? row(T("Abgeschlossen"), T("Nein, läuft noch")) : "")
+      + o.animes.map(function (a) { return row((a.film ? T("Anime-Film") : T("Anime")) + ": " + esc(a.name), a.film ? day(a.from) : a.to && a.to <= now ? T("{0} bis {1}", day(a.from), day(a.to)) : T(a.from > now ? "ab {0}" : "seit {0}", day(a.from))); }).join("")
+      + (o.animes.length ? "" : o.adapted === "nein" ? row(T("Anime"), T("Bisher keiner")) : o.adapted === "ja" ? row(T("Anime"), T("Ja, Datum unbekannt")) : "")
+      + (to[1] ? row(T("Anime reicht bis"), T("Band {0}, Kapitel {1}", to[0], to[1])) : "") + "</ul>"
+      + '<p class="quiet source">' + T("Angaben: {0}", out("https://mangabaka.org", "MangaBaka") + (o.animes.length ? ", " + out("https://www.wikidata.org", "Wikidata") + ", " + out("https://www.tvmaze.com", "TVmaze") : "")) + "</p>";
+  }
+  function loadAnimes(id) { // einmal im Monat, denn neue Umsetzungen sind selten
+    var o = Store.get(id);
+    if (!o || Date.now() - o.animesAt < 2592000000) return;
+    Sources.animes(o).then(function (r) {
+      var now = Store.setInfo(id, { animes: r, animesAt: Date.now() }), box = document.getElementById("dates");
+      if (now && box && path() === "t/" + id) box.innerHTML = datesBox(now);
+    }, function () { /* beim nächsten Öffnen wieder */ });
+  }
   function loadManga(id) { // Kapitelzahl beim Öffnen auffrischen, einmal je Start der App
     var o = Store.get(id);
     if (demo || !o || o.kind !== "Manga" || mangaDone[id]) return;
     mangaDone[id] = true;
     Sources.manga(o).then(function (r) {
       if (mangaFound(id, r) && path() === "t/" + id && !typing()) draw(true);
+      loadAnimes(id);
     }, function () { mangaDone[id] = false; });
   }
   // Die Quelle nennt nur die Kapitelzahl, kein Datum. Neu ist, was seit dem letzten Nachsehen dazukam.
@@ -302,6 +325,7 @@
     if (f.run) change.run = f.run;
     if (!now.cover && f.cover) change.cover = f.cover;
     if (!now.by && f.by) change.by = f.by;
+    if (f.began || f.adapted) ["began", "ended", "adapted", "reach"].forEach(function (k) { change[k] = f[k]; });
     Store.setInfo(id, change);
     var list = ((news.own[id] || {}).list || []).filter(function (e) { return e.date >= shift(-30); });
     if (was && change.total > was) list = [{ date: shift(0), from: list.length ? list[0].from : was + 1, to: change.total }];

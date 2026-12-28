@@ -1,7 +1,7 @@
-var VERSION = {"nr": "1.16", "neu": ["Trailer mit einem Tipp und Szenenbilder bei Serien und Anime"], "in": {
-  "en": ["Trailers with one tap and scene pictures for series and anime"],
-  "fr": ["Bandes-annonces en un geste et images de scènes pour séries et animes"],
-  "es": ["Tráilers con un toque e imágenes de escenas para series y anime"],
-  "it": ["Trailer con un tocco e immagini di scena per serie e anime"],
-  "tr": ["Tek dokunuşla fragman, dizi ve animeler için sahne görselleri"]
+var VERSION = {"nr": "1.17", "neu": ["Bei Manga steht jetzt, wann sie abgeschlossen wurden und wann der Anime dazu lief"], "in": {
+  "en": ["Manga now show when they ended and when their anime aired"],
+  "fr": ["Les mangas indiquent leur date de fin et la diffusion de leur anime"],
+  "es": ["Los mangas muestran cuándo terminaron y cuándo se emitió su anime"],
+  "it": ["I manga mostrano quando sono finiti e quando è andato in onda l’anime"],
+  "tr": ["Mangalarda artık ne zaman bittiği ve animesinin ne zaman yayınlandığı yazıyor"]
 }};
