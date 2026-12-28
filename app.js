@@ -2,7 +2,7 @@
   var MANY = { Film: "Filme", Serie: "Serien", Anime: "Anime", Manga: "Manga", Buch: "Bücher", Podcast: "Podcasts", Spiel: "Spiele" };
   var UNIT = { Serie: "Folge", Anime: "Folge", Podcast: "Folge", Manga: "Kapitel", Buch: "Seite", Spiel: "Stunde" };
   var DID = { Serie: "Folge gesehen", Anime: "Folge gesehen", Podcast: "Folge gehört", Manga: "Kapitel gelesen", Spiel: "Stunde gespielt" };
-  var COLORS = ["#38434f", "#2f6b62", "#6e2328", "#6b5a2e", "#3f6a45", "#a5522f", "#4d4a63", "#2d5a78"];
+  var COLORS = ["#38434f", "#27584f", "#6e2328", "#5a4b26", "#35593a", "#85401f", "#4d4a63", "#2d5a78"];
   var $nav = document.getElementById("nav"), $main = document.getElementById("main"), $toast = document.getElementById("toast");
   var view = { tab: {}, genre: {}, find: "", q: "", kind: "", hits: {}, mood: { kind: "", short: false }, pick: null, year: null, manual: false };
   var SOURCES = 'Serien und Anime von <a href="https://www.tvmaze.com" target="_blank" rel="noopener">TVmaze</a>, Lizenz <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de" target="_blank" rel="noopener">CC BY-SA 4.0</a>. '
@@ -48,8 +48,8 @@
   }
   var RUN = { "läuft": "Läuft noch", fertig: "Abgeschlossen", pausiert: "Pausiert" };
   function tile(o) {
-    return '<a class="tile" href="' + link("t/" + o.id) + '">' + cover(o) + "<strong>" + (o.rank ? '<em class="fav" aria-label="Favorit">' + icon("heart") + "</em>" : "") + "" + esc(o.title) + "</strong><span>" + info(o)
-      + (o.rating ? '<em class="score">' + icon("star") + o.rating + "</em>" : "") + (size(o) ? "<br>" + size(o).replace(/(\d) /g, "$1\u00a0") : "") + "</span></a>";
+    return '<a class="tile" href="' + link("t/" + o.id) + '">' + cover(o) + "<strong>" + (o.rank ? '<em class="fav">' + icon("heart") + '<i class="hidden">Favorit: </i></em>' : "") + esc(o.title) + "</strong><span>" + info(o)
+      + (o.rating ? '<em class="score"><i class="hidden">, Bewertung </i>' + icon("star") + o.rating + '<i class="hidden"> von 10</i></em>' : "") + (size(o) ? "<br>" + size(o).replace(/(\d) /g, "$1\u00a0") : "") + "</span></a>";
   }
   function chip(label, on, action, value) {
     return '<button type="button" class="chip" aria-pressed="' + !!on + '" data-do="' + action + '" data-v="' + esc(value) + '">' + esc(label) + "</button>";
@@ -72,7 +72,7 @@
   // ---------- Seiten ----------
   function pageStart() {
     var on = Store.all().filter(function (i) { return i.state === "In-progress"; }).sort(recent);
-    var html = top();
+    var html = '<h1 class="hidden">Start</h1>' + top();
     if (demo && demo.waiting() && !Store.all().length) return html + install();
     if (!Store.all().length) return html + install() + empty("Noch keine Titel", "Füge den ersten Film, die erste Serie oder ein Buch hinzu. Hast du eine Sicherungsdatei, kannst du sie in den Einstellungen laden.");
     html += install() + reminder();
@@ -118,9 +118,9 @@
     var tabs = (key === "alle" ? ["Alle"] : []).concat(STATES);
     if (key === "alle" && !view.tab[key]) tab = "Alle";
     var show = items.filter(function (i) { return (tab === "Alle" || i.state === tab) && (!genre || i.genres.indexOf(genre) >= 0); }).sort(newest);
-    return '<div class="tabs" data-key="' + esc(key) + '">' + tabs.map(function (s) {
+    return '<div class="tabs" role="group" aria-label="Nach Status zeigen" data-key="' + esc(key) + '">' + tabs.map(function (s) {
       var n = s === "Alle" ? items.length : items.filter(function (i) { return i.state === s; }).length;
-      return '<button type="button" aria-pressed="' + (s === tab) + '" data-do="tab" data-v="' + s + '">' + s + " <small>" + n + "</small></button>";
+      return '<button type="button" aria-pressed="' + (s === tab) + '" data-do="tab" data-v="' + s + '"' + (s === "Alle" ? "" : ' lang="en"') + ">" + s + " <small>" + n + '<i class="hidden" lang="de"> Titel</i></small></button>';
     }).join("") + "</div>" + (Object.keys(names).length ? '<label class="pick">Genre <select data-change="genre" data-key="' + esc(key) + '"><option value="">Alle</option>'
       + Object.keys(names).sort().map(function (g) { return "<option" + (g === genre ? " selected" : "") + ">" + esc(g) + "</option>"; }).join("") + "</select></label>" : "")
       + (show.length ? '<div class="grid">' + show.map(tile).join("") + "</div>" : '<p class="quiet">Hier ist noch nichts.</p>');
@@ -142,18 +142,18 @@
     var o = Store.get(id);
     if (!o) return empty("Diesen Titel gibt es nicht mehr", "Er wurde vielleicht gelöscht.");
     var stars = "";
-    for (var n = 1; n <= 10; n++) stars += '<button type="button" class="' + (n <= o.rating ? "on" : "") + '" aria-label="' + n + ' von 10" aria-pressed="' + (n === o.rating) + '" data-do="rate" data-id="' + id + '" data-v="' + n + '">' + icon("star") + "</button>";
+    for (var n = 1; n <= 10; n++) stars += '<button type="button" class="' + (n <= o.rating ? "on" : "") + '" aria-label="' + (n === o.rating ? "Bewertung löschen, jetzt " : "") + n + ' von 10" aria-pressed="' + (n === o.rating) + '" data-do="rate" data-id="' + id + '" data-v="' + n + '">' + icon("star") + "</button>";
     return '<div class="one"><button type="button" class="back" data-do="back">' + icon("back") + 'Zurück</button>' + heart(o.rank, "ranked", id) + '<div class="head">' + cover(o, "mid") + "<div><h1>" + esc(o.title) + "</h1><p>" + info(o)
       + (size(o) ? "<br>" + size(o) : "") + (RUN[o.run] ? "<br>" + RUN[o.run] : "") + (o.minutes ? "<br>" + o.minutes + " Minuten" : "") + (o.by ? "<br>" + esc(o.by) : "") + (o.genres.length ? "<br>" + esc(o.genres.join(", ")) : "") + "</p></div></div>"
-      + '<h3>Status</h3><div class="seg">' + STATES.map(function (s) { return '<button type="button" aria-pressed="' + (s === o.state) + '" data-do="state" data-id="' + id + '" data-v="' + s + '">' + s + "</button>"; }).join("") + "</div>"
-      + (UNIT[o.kind] ? "<h3>Fortschritt</h3><div class=\"steps\">"
+      + '<h2 class="sub">Status</h2><div class="seg" role="group" aria-label="Status">' + STATES.map(function (s) { return '<button type="button" lang="en" aria-pressed="' + (s === o.state) + '" data-do="state" data-id="' + id + '" data-v="' + s + '">' + s + "</button>"; }).join("") + "</div>"
+      + (UNIT[o.kind] ? "<h2 class=\"sub\">Fortschritt</h2><div class=\"steps\">"
         + '<button type="button" class="round" aria-label="Eins zurück" data-do="step" data-id="' + id + '" data-v="-1">' + icon("minus") + "</button><label>" + UNIT[o.kind]
         + ' <input type="number" inputmode="numeric" min="0" value="' + o.now + '" data-change="now" data-id="' + id + '">' + (o.total ? " von " + o.total : "") + "</label>"
         + '<button type="button" class="round" aria-label="Eins weiter" data-do="step" data-id="' + id + '" data-v="1">' + icon("plus") + "</button></div>" + bar(o) : "")
       + '<div id="episodes">' + episodeBox(o) + "</div>"
-      + "<h3>Bewertung" + (o.rating ? ": " + o.rating + " von 10" : "") + '</h3><div class="stars">' + stars + "</div>"
-      + (o.state === "Completed" ? '<h3><label for="done">Beendet am</label></h3><input type="date" id="done" value="' + o.done + '" data-change="done" data-id="' + id + '">' : "")
-      + '<h3><label for="note">Notiz</label></h3><textarea id="note" rows="3" placeholder="Notiz schreiben" data-type="note" data-id="' + id + '">' + esc(o.note) + "</textarea>"
+      + "<h2 class=\"sub\">Bewertung" + (o.rating ? ": " + o.rating + " von 10" : "") + '</h2><div class="stars" role="group" aria-label="Bewertung">' + stars + "</div>"
+      + (o.state === "Completed" ? '<h2 class="sub"><label for="done">Beendet am</label></h2><input type="date" id="done" value="' + o.done + '" data-change="done" data-id="' + id + '">' : "")
+      + '<h2 class="sub"><label for="note">Notiz</label></h2><textarea id="note" rows="3" placeholder="Notiz schreiben" data-type="note" data-id="' + id + '">' + esc(o.note) + "</textarea>"
       + '<div id="cast">' + castBox(o) + "</div>"
       + '<div id="info">' + infoBox(o) + "</div>"
       + (o.link ? '<p><a class="more" href="' + esc(o.link) + '" target="_blank" rel="noopener noreferrer">' + icon("link") + "Seite zum Titel öffnen</a></p>" : "")
@@ -178,7 +178,7 @@
   function episodeBox(o) {
     var got = shows[o.id], fold = unfold[o.id] || {};
     if (!hasEpisodes(o) || !got) return "";
-    var head = "<h3>Staffeln und Folgen</h3>";
+    var head = "<h2 class=\"sub\">Staffeln und Folgen</h2>";
     if (got.wait) return head + '<p class="quiet">Wird geladen…</p>';
     if (got.error) return head + '<p class="quiet">Die Folgen lassen sich gerade nicht laden. <button type="button" class="more" data-do="episodes" data-id="' + o.id + '">Noch einmal versuchen</button></p>';
     if (!got.list.length) return "";
@@ -248,14 +248,14 @@
   }
   function castBox(o) {
     if (!o.cast.length || demo) return "";
-    return "<h3>" + (o.kind === "Manga" || o.kind === "Buch" ? "Geschrieben und gezeichnet" : "Besetzung und Macher") + '</h3><div class="cast">' + o.cast.map(function (p) { return face(p); }).join("") + "</div>";
+    return "<h2 class=\"sub\">" + (o.kind === "Manga" || o.kind === "Buch" ? "Geschrieben und gezeichnet" : "Besetzung und Macher") + '</h2><div class="cast">' + o.cast.map(function (p) { return face(p); }).join("") + "</div>";
   }
   function infoBox(o) {
     var story = o.about || o.text;
-    return (o.scores.length ? '<h3>Bewertungen anderer</h3><ul class="scores">' + o.scores.map(function (s) {
+    return (o.scores.length ? '<h2 class="sub">Bewertungen anderer</h2><ul class="scores">' + o.scores.map(function (s) {
         return "<li><span>" + esc(s.by) + "</span><strong>" + esc(s.value) + "</strong>" + (s.at ? "<small>" + esc(s.at) + "</small>" : "") + "</li>";
       }).join("") + "</ul>" : "")
-      + (story ? '<h3>Worum es geht</h3><p class="story">' + esc(story) + "</p>" : "")
+      + (story ? '<h2 class="sub">Worum es geht</h2><p class="story">' + esc(story) + "</p>" : "")
       + (!o.cover && o.logo ? '<p class="quiet source">Schriftzug: <a href="https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(o.logo) + '" target="_blank" rel="noopener">Wikimedia Commons</a></p>' : "")
       + (o.about ? '<p class="quiet source">Text: <a href="' + esc(o.aboutLink) + '" target="_blank" rel="noopener">Wikipedia</a>, Lizenz <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>' : "");
   }
@@ -324,6 +324,8 @@
       return head + '<div class="hits">' + r.list.slice(0, max).map(hit).join("") + "</div>"
         + (r.list.length > max ? '<button type="button" class="more all" data-do="kind" data-v="' + k + '">Mehr ' + MANY[k] + icon("right") + "</button>" : "");
     }).join("");
+    var all = Object.keys(view.hits).filter(function (k) { return k.split("|")[1] === q.toLowerCase() && (!view.kind || k.indexOf(view.kind + "|") === 0); }).map(function (k) { return view.hits[k]; });
+    if (q && !all.some(function (r) { return r.wait; })) say(amount(all.reduce(function (n, r) { return n + (r.list || []).length; }, 0), "Treffer", "Treffer"));
     box.innerHTML = parts || '<p class="quiet">Nichts gefunden. Prüfe die Schreibweise oder trag den Titel von Hand ein.</p>';
   }
   function hit(h) {
@@ -542,6 +544,12 @@
   }
 
   // ---------- Einstellungen ----------
+  function looks(what, label, list) {
+    var now = setLook()[what];
+    return "<h3>" + label + '</h3><div class="chips looks" role="group" aria-label="' + label + '">' + list.map(function (l) {
+      return '<button type="button" class="chip" aria-pressed="' + (now === l[0]) + '" data-do="look-as" data-id="' + what + '" data-v="' + l[0] + '">' + l[1] + "</button>";
+    }).join("") + "</div>";
+  }
   function pageMore() {
     var last = Store.lastBackup();
     return '<div class="one"><h1>Einstellungen</h1><div class="phone-only">' + (demo ? "" : '<a class="row" href="' + link("heute") + '">' + icon("dice") + "Was heute?</a>" + '<a class="row" href="' + link("personen") + '">' + icon("Person") + "Personen</a>") + '<a class="row" href="' + link("jahr") + '">' + icon("trophy") + 'Jahresrückblick</a></div><h2>Sicherung</h2><p>Deine ' + Store.all().length
@@ -551,7 +559,9 @@
       + '<label class="plain file">Sicherungsdatei laden<input type="file" id="file" accept=".json,.txt,application/json,text/plain"></label>'
       + '<details><summary>Sicherung als Text</summary><p>Falls Dateien auf deinem Gerät nicht gehen: Kopiere den Text in eine Notiz. Zum Laden fügst du ihn hier wieder ein.</p><form data-form="text"><textarea name="raw" rows="6" aria-label="Sicherung als Text">'
       + '</textarea><button type="button" class="plain" data-do="fill">Meine Titel als Text zeigen</button><button class="plain">Text laden</button></form></details>'
-      + (window.setLook ? '<h2>Aussehen</h2><div class="chips looks">' + [["", "Wie das Gerät"], ["light", "Hell"], ["dark", "Dunkel"]].map(function (l) { return chip(l[1], setLook() === l[0], "look-as", l[0]); }).join("") + "</div>" : "")
+      + (window.setLook ? "<h2>Anzeige</h2>" + looks("look", "Aussehen", [["", "Wie das Gerät"], ["light", "Hell"], ["dark", "Dunkel"]])
+        + looks("text", "Schriftgröße", [["", ios ? "Wie das Gerät" : "Normal"], ["1.25", "Groß"], ["1.5", "Sehr groß"]]) + looks("contrast", "Kontrast", [["", "Wie das Gerät"], ["more", "Stark"]])
+        + '<p class="quiet">„Bewegung reduzieren“ und VoiceOver übernimmt die App von selbst aus den Einstellungen deines Geräts.</p>' : "")
       + '<h2>Woher die Daten kommen</h2><p>' + (demo ? demo.sources + " Diese private Fassung bringt " + demo.hits.length + " Titel fest mit und fragt beim Suchen niemanden." : SOURCES + "</p><p>Beim Suchen geht nur dein Suchwort dorthin. Deine Liste bleibt auf dem Gerät.") + "</p>" + (demo ? "" : '<h2>Version ' + esc(VERSION.nr) + "</h2><p>Neu: " + VERSION.neu.map(esc).join(". ") + '.</p><button type="button" class="plain" data-do="look">Nach neuer Version suchen</button>') + "</div>";
   }
 
@@ -584,7 +594,7 @@
     } catch (e) { return ""; }
   }
   function draw(keep, to) {
-    var p = path(), y = window.pageYOffset, refocus = keep ? focused() : null, part = [p.split("/")[0], p.split("/").slice(1).join("/")];
+    var p = path(), y = window.pageYOffset, refocus = to === undefined ? focused() : null, part = [p.split("/")[0], p.split("/").slice(1).join("/")];
     drawNav(p);
     $main.className = part[0];
     if (p === "neu") { $main.innerHTML = pageAdd(); search(); }
@@ -603,6 +613,11 @@
     var title = name(p);
     document.title = title ? title + " – Media Manager" : "Media Manager";
     if (refocus) refocus();
+    else { // neue Seite: VoiceOver liest die Überschrift vor
+      var h = $main.querySelector("h1") || $main;
+      h.setAttribute("tabindex", "-1");
+      h.focus({ preventScroll: true });
+    }
     window.scrollTo(0, keep ? y : to || 0);
   }
 
@@ -633,15 +648,24 @@
     if (!box) return;
     var r = q ? Store.all().filter(function (i) { return (i.title + " " + i.by).toLowerCase().indexOf(q) >= 0; }) : [];
     box.innerHTML = !q ? "" : r.length ? '<div class="grid">' + r.map(tile).join("") + "</div>" : '<p class="quiet">Kein gespeicherter Titel passt zu „' + esc(view.find) + "“.</p>";
+    if (q) say(amount(r.length, "Titel gefunden", "Titel gefunden"));
     document.body.classList.toggle("finding", !!q);
   }
-  var hide;
+  var hide, speak;
+  // Für VoiceOver ansagen, was sich auf der Seite geändert hat.
+  function say(text) {
+    clearTimeout(speak);
+    speak = setTimeout(function () { document.getElementById("say").textContent = text; }, 700);
+  }
   function toast(text, label, act) {
     clearTimeout(hide);
     $toast.innerHTML = "<span>" + esc(text) + "</span>" + (label ? '<button type="button">' + esc(label) + "</button>" : "");
     $toast.className = "show";
     if (label) $toast.querySelector("button").onclick = function () { $toast.className = ""; act(); };
-    hide = setTimeout(function () { $toast.className = ""; }, 7000);
+    // Mit Knopf bleibt mehr Zeit, und solange der Fokus darauf liegt, verschwindet nichts.
+    hide = setTimeout(function away() {
+      if ($toast.contains(document.activeElement)) hide = setTimeout(away, 5000); else $toast.className = "";
+    }, label ? 20000 : 7000);
   }
   function full() { toast("Speichern ging nicht. Der Speicher der App ist voll oder gesperrt."); }
   function open(id) { location.hash = link("t/" + id); }
@@ -680,8 +704,13 @@
       try { localStorage.setItem("media-manager-later", Date.now() + 1209600000); } catch (e) { /* nicht schlimm */ }
       draw(true);
     },
-    "look-as": function (b, id, v) {
-      try { if (v) localStorage.setItem("media-manager-look", v); else localStorage.removeItem("media-manager-look"); } catch (e) { return full(); }
+    skip: function () {
+      var h = $main.querySelector("h1") || $main;
+      h.setAttribute("tabindex", "-1");
+      h.focus();
+    },
+    "look-as": function (b, what, v) {
+      try { if (v) localStorage.setItem("media-manager-" + what, v); else localStorage.removeItem("media-manager-" + what); } catch (e) { return full(); }
       setLook();
       draw(true);
     },
@@ -838,7 +867,6 @@
     if (back) trail.pop(); else trail.push(p);
     view.find = "";
     document.body.classList.remove("finding");
-    $main.focus({ preventScroll: true });
     draw(false, back ? places[p] : 0); // beim Zurückgehen wieder an dieselbe Stelle
   });
   window.addEventListener("storage", function () { Store.reload(); draw(true); });

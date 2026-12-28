@@ -1,1 +1,1 @@
-var VERSION = {"nr": "1.6", "neu": ["Dunkles Aussehen, wie dein Gerät oder selbst gewählt", "Zurück bringt dich an dieselbe Stelle der Liste", "Knöpfe antworten sofort beim Tippen", "Erinnerung an die Sicherung"]};
+var VERSION = {"nr": "1.7", "neu": ["Größere Schrift, wie dein Gerät oder selbst gewählt", "Starker Kontrast", "Bessere Ansagen mit VoiceOver", "Mehr Zeit zum Rückgängigmachen"]};
