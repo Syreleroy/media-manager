@@ -84,7 +84,7 @@ var Store = (function () {
         if (item.total) item.now = item.total;
       } else item.done = "";
     }
-    if (change.kind && change.kind !== before.kind) item.rank = null;
+    if (change.kind && change.kind !== before.kind && item.rank) { item.rank = null; leave(before.kind, before.rank); }
     Object.assign(item, clean(item), { changed: Date.now() });
     tidyRanks();
     return save() ? item : null;
@@ -114,35 +114,63 @@ var Store = (function () {
     var item = get(id);
     items = items.filter(function (i) { return i.id !== id; });
     gone[id] = Date.now();
+    if (item.rank) leave(item.kind, item.rank);
     save();
     return item;
   }
-  function restore(item) { delete gone[item.id]; item.changed = Date.now(); items.push(item); tidyRanks(); save(); }
+  function restore(item) { delete gone[item.id]; item.changed = Date.now(); items.push(item);
+    var place = item.rank;
+    item.rank = null;
+    if (place) placeRank(item.id, place);
+    save();
+  }
 
   function ranked(kind) {
     return items.filter(function (i) { return i.kind === kind && i.rank; }).sort(function (a, b) { return a.rank - b.rank || a.changed - b.changed; });
   }
-  function tidyRanks() { KINDS.forEach(function (k) { ranked(k).forEach(function (i, n) { if (i.rank !== n + 1) { i.rank = n + 1; i.changed = Date.now(); } }); }); }
+  // Ein Platz ist eine feste Zahl von 1 bis 50, dazwischen darf etwas frei bleiben.
+  function taken(kind) { var at = {}; ranked(kind).forEach(function (i) { at[i.rank] = i; }); return at; }
+  function put(item, place) { if (item.rank !== place) { item.rank = place; item.changed = Date.now(); } }
+  function freeRank(kind) { for (var at = taken(kind), n = 1; n <= 50; n++) if (!at[n]) return n; return 0; }
+  function tidyRanks() { // zwei Titel auf demselben Platz: der zweite rückt auf den nächsten freien
+    KINDS.forEach(function (k) {
+      var at = {};
+      ranked(k).forEach(function (i) {
+        var n = Math.min(i.rank, 50);
+        while (at[n] && n < 50) n++;
+        while (at[n] && n) n--;
+        put(i, n || null);
+        at[n] = i;
+      });
+    });
+  }
+  function leave(kind, place) { // wer direkt dahinter steht, rückt auf, bis zur nächsten Lücke
+    for (var at = taken(kind), n = place + 1; at[n]; n++) put(at[n], n - 1);
+  }
   function setRank(id, on) {
-    var item = get(id);
-    item.rank = on ? ranked(item.kind).length + 1 : null;
-    item.changed = Date.now();
-    tidyRanks();
+    var item = get(id), was = item.rank;
+    if (on) { if (!was) put(item, freeRank(item.kind) || null); }
+    else if (was) { put(item, null); leave(item.kind, was); }
     save();
   }
   function placeRank(id, place) {
-    var item = get(id), all = ranked(item.kind).filter(function (i) { return i !== item; });
-    all.splice(place - 1, 0, item);
-    all.forEach(function (i, n) { if (i.rank !== n + 1) { i.rank = n + 1; i.changed = Date.now(); } });
+    var item = get(id), was = item.rank, n = place, at;
+    if (!was && !freeRank(item.kind)) return false;
+    if (was === place) return true;
+    if (was) { put(item, null); leave(item.kind, was); }
+    at = taken(item.kind);
+    while (at[n] && n <= 50) n++;
+    if (n <= 50) for (; n > place; n--) put(at[n - 1], n); // Platz machen: die anderen rücken eins nach hinten
+    else { for (n = place; at[n]; n--); for (; n < place; n++) put(at[n + 1], n); } // hinten ist alles voll, also nach vorn
+    put(item, place);
     save();
+    return true;
   }
   function moveRank(id, by) {
-    var item = get(id), all = ranked(item.kind), other = all[all.indexOf(item) + by];
-    if (!other) return;
-    var r = item.rank;
-    item.rank = other.rank;
-    other.rank = r;
-    item.changed = other.changed = Date.now();
+    var item = get(id), place = item.rank + by, other = taken(item.kind)[place];
+    if (place < 1 || place > 50) return;
+    if (other) put(other, item.rank);
+    put(item, place);
     save();
   }
 
@@ -205,7 +233,7 @@ var Store = (function () {
 
   load();
   return { all: function () { return items; }, get: get, bySrc: bySrc, add: add, update: update, setInfo: setInfo, step: step, remove: remove, restore: restore,
-    ranked: ranked, setRank: setRank, moveRank: moveRank, placeRank: placeRank, backupText: backupText, importText: importText, markBackup: markBackup,
+    ranked: ranked, freeRank: freeRank, setRank: setRank, moveRank: moveRank, placeRank: placeRank, backupText: backupText, importText: importText, markBackup: markBackup,
     lastBackup: function () { return meta.backup; }, today: today, reload: load, sync: sync,
     people: function () { return people; }, person: person, keepPerson: keepPerson,
     onSave: function (f) { listener = f; loose = true; } };

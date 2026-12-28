@@ -304,12 +304,12 @@ h1, h2 { -webkit-hyphens: auto; hyphens: auto; }
 .picture .quiet { font-size: .875rem; }
 form .picture .file { display: inline-flex; margin: 8px 10px 8px 0; font-weight: 600; }
 form .picture .file input { margin: 0; min-height: 0; padding: 0; font-size: 60px; }
-html:not([data-text]) .rank li:nth-child(-n+3) { grid-column: auto; display: block; border: 0; padding: 0 0 12px; }
-html:not([data-text]) .rank li:nth-child(-n+3) a { display: block; }
-html:not([data-text]) .rank li:nth-child(-n+3) .cover { width: auto; border-radius: 8px; }
-html:not([data-text]) .rank li:nth-child(-n+3) .cover b { display: block; font-size: 14px; margin: 0; }
-html:not([data-text]) .rank li:nth-child(-n+3) .cover .i { top: 10px; left: 9px; margin: 0; }
-html:not([data-text]) .rank li:nth-child(-n+3) a strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; height: 3.1rem; margin: 8px 0 6px; font-size: .9375rem; line-height: 1.5rem; }
+html:not([data-text]) .rank .podium { grid-column: auto; display: block; border: 0; padding: 0 0 12px; }
+html:not([data-text]) .rank .podium a { display: block; }
+html:not([data-text]) .rank .podium .cover { width: auto; border-radius: 8px; }
+html:not([data-text]) .rank .podium .cover b { display: block; font-size: 14px; margin: 0; }
+html:not([data-text]) .rank .podium .cover .i { top: 10px; left: 9px; margin: 0; }
+html:not([data-text]) .rank .podium a strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; height: 3.1rem; margin: 8px 0 6px; font-size: .9375rem; line-height: 1.5rem; }
 .kindtiles a:active { background: var(--press); }
 html[data-contrast=more] .kindtiles a { box-shadow: inset 0 0 0 1px var(--edge); }
 @media (max-width: 719px) { .kindtiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } html[data-text] .kindtiles { grid-template-columns: minmax(0, 1fr); } }
@@ -318,9 +318,23 @@ html[data-contrast=more] .kindtiles a { box-shadow: inset 0 0 0 1px var(--edge);
 .favs .blank .i { fill: currentColor; }
 .rankline { display: flex; align-items: center; flex-wrap: wrap; margin-top: 18px; }
 .rankline .plain .i { width: 1.125rem; height: 1.125rem; margin-right: 8px; }
-.rankline a.more { margin-right: 22px; }
+.rankline label { display: flex; align-items: center; font-weight: 600; margin-right: 18px; }
+.rankline label .i { width: 1.25rem; height: 1.25rem; margin-right: 8px; color: var(--red); }
+.rankline .place { width: 4.2rem; margin-left: 10px; color: var(--red); font-weight: 800; }
+.rankline a.more { margin-right: 18px; }
 .quietly { color: var(--soft); font-weight: 500; }
-.rankpick { display: block; margin: 0 0 30px; }
-.rankpick select { width: 100%; max-width: 620px; font-weight: 600; }
+.rankpick { display: flex; flex-wrap: wrap; align-items: flex-end; max-width: 632px; margin: 0 -12px 18px 0; }
+.rankpick label { flex: 1 1 180px; min-width: 0; margin: 0 12px 12px 0; }
+.rankpick .at { flex: 0 1 100px; }
+.rankpick select { text-overflow: ellipsis; }
+.rankpick .plain { margin: 0 12px 12px 0; }
 .quiet + .rankpick { margin-top: 12px; }
-@media (max-width: 359px) { html:not([data-text]) .rank li:nth-child(-n+3) .moves { display: block; } html:not([data-text]) .rank li:nth-child(-n+3) .moves .round + .round { margin: 8px 0 0; } }
+@media (max-width: 359px) { html:not([data-text]) .rank .podium .moves { display: block; } html:not([data-text]) .rank .podium .moves .round + .round { margin: 8px 0 0; } }
+.moving, .moving body { overflow-x: hidden; }
+html:not([data-text]) .rank .p1 { grid-column: 1; }
+html:not([data-text]) .rank .p2 { grid-column: 2; }
+html:not([data-text]) .rank .p3 { grid-column: 3; }
+html:not([data-text]) .rank .podium .place { width: 100%; margin: 0 0 8px; padding-left: 12px; font-size: 1.25rem; }
+html[data-text] .rank .podium .place { order: -1; }
+.rank .open { color: var(--soft); font-size: .9375rem; }
+html:not([data-text]) .rank .podium.open { align-self: stretch; display: flex; align-items: center; justify-content: center; margin-bottom: 12px; padding: 12px 8px; text-align: center; border: 1px dashed var(--line); border-radius: 8px; }

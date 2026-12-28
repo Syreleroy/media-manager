@@ -39,7 +39,7 @@
       + (o.cover ? "<img " + (demo ? 'data-cover="' : 'loading="lazy" referrerpolicy="' + (o.cover.indexOf("mangabaka") > 0 ? "strict-origin-when-cross-origin" : "no-referrer") + '" src="') + esc(o.cover) + '" alt="">' : "") + "</div>";
   }
   function bar(o) {
-    return o.total ? '<div class="bar"><i style="width:' + Math.round(o.now / o.total * 100) + '%"></i></div>' : '<div class="bar none"></div>';
+    return o.total ? '<div class="bar" data-bar="' + o.id + '"><i style="width:' + Math.round(o.now / o.total * 100) + '%"></i></div>' : '<div class="bar none"></div>';
   }
   function place(o) {
     if (!UNIT[o.kind]) return "";
@@ -149,13 +149,22 @@
     if (!items.length) return "<h1>" + T(MANY[kind]) + "</h1>" + empty(T("Noch nichts hier"), T("Unter „Titel hinzufügen“ kannst du suchen oder in beliebten Titeln stöbern."));
     return "<h1>" + T(MANY[kind]) + "</h1><h2>" + T("Rangliste") + "</h2>" + (best.length ? ranking(kind, best) : '<p class="quiet">' + T("Noch leer. Nimm hier deinen ersten Titel auf.") + "</p>") + rankPick(items) + shelf(kind, items);
   }
-  function rankPick(items) { // Titel gleich hier aufnehmen, ohne ihn erst zu öffnen
+  // Alle 50 Plätze zur Auswahl. Bei belegten steht dabei, wer dort steht.
+  function spots(kind, id, chosen) {
+    var on = {}, html = "";
+    Store.ranked(kind).forEach(function (i) { on[i.rank] = i; });
+    for (var n = 1; n <= 50; n++) html += '<option value="' + n + '"' + (n === chosen ? " selected" : "") + ">" + n + (on[n] && on[n].id !== id ? ": " + esc(on[n].title) : "") + "</option>";
+    return html;
+  }
+  function placeOf(o) { return '<select class="place" aria-label="' + esc(T("Platz von {0}", o.title)) + '" data-change="place" data-id="' + o.id + '">' + spots(o.kind, o.id, o.rank) + "</select>"; }
+  function rankPick(items) { // Titel gleich hier auf einen Platz setzen, ohne ihn erst zu öffnen
     var free = items.filter(function (i) { return !i.rank; }).sort(function (a, b) { return a.title.toLowerCase() < b.title.toLowerCase() ? -1 : 1; });
-    return free.length ? '<label class="rankpick"><i class="hidden">' + T("Titel in die Rangliste aufnehmen") + '</i><select data-change="rank-add"><option value="">' + T("Titel aufnehmen …") + "</option>"
-      + free.map(function (i) { return '<option value="' + i.id + '">' + esc(i.title) + "</option>"; }).join("") + "</select></label>" : "";
+    return free.length ? '<form class="rankpick" data-form="rank"><label>' + T("Titel aufnehmen") + '<select name="title">'
+      + free.map(function (i) { return '<option value="' + i.id + '">' + esc(i.title) + "</option>"; }).join("") + '</select></label><label class="at">' + T("Auf Platz") + '<select name="place">' + spots(items[0].kind, "", Store.freeRank(items[0].kind) || 50)
+      + '</select></label><button class="plain">' + icon("plus") + T("Aufnehmen") + "</button></form>" : "";
   }
   function rankLine(o) { // auf der Titelseite, getrennt vom Herz
-    return '<div class="rankline">' + (o.rank ? '<a class="more" href="' + link("k/" + o.kind) + '">' + icon("trophy") + T("Platz {0} in der Rangliste", o.rank) + '</a><button type="button" class="more quietly" data-do="ranked" data-id="' + o.id + '" aria-label="' + T("Entfernen") + ", " + T("Rangliste") + '">' + T("Entfernen") + "</button>"
+    return '<div class="rankline">' + (o.rank ? '<label>' + icon("trophy") + T("Platz") + " " + placeOf(o) + '</label><a class="more" href="' + link("k/" + o.kind) + '">' + T("Zur Rangliste") + '</a><button type="button" class="more quietly" data-do="ranked" data-id="' + o.id + '" aria-label="' + T("Entfernen") + ", " + T("Rangliste") + '">' + T("Entfernen") + "</button>"
       : '<button type="button" class="plain" data-do="ranked" data-id="' + o.id + '">' + icon("trophy") + T("In die Rangliste") + "</button>") + "</div>";
   }
   function pageFavorites() {
@@ -165,15 +174,18 @@
       return mine.length ? "<h2>" + T(MANY[k]) + '</h2><div class="grid">' + mine.map(tile).join("") + "</div>" : "";
     }).join("") : '<p class="quiet">' + T("Tippe bei einem Titel oben rechts auf das Herz, dann steht er hier.") + "</p>") + (who.length ? "<h2>" + T("Personen") + "</h2>" + faces(who) : "");
   }
-  // Erst 5 Plätze, aufgeklappt alle. Ab Platz 4 ist die Zahl eine Auswahl, damit niemand 40-mal auf den Pfeil tippen muss.
+  // Erst 5 Titel, aufgeklappt alle. Jeder Titel hat einen festen Platz von 1 bis 50, dazwischen darf etwas frei bleiben.
   function ranking(kind, best) {
-    var all = view.ranks[kind], show = all ? best : best.slice(0, 5);
+    var all = view.ranks[kind], show = all ? best : best.slice(0, 5), last = 0;
     return '<ol class="rank">' + show.map(function (o, n) {
-      var move = n < 3 ? "" : '<select class="place" aria-label="' + esc(T("Platz von {0}", o.title)) + '" data-change="place" data-id="' + o.id + '">' + best.map(function (x, m) { return "<option" + (m === n ? " selected" : "") + ">" + (m + 1) + "</option>"; }).join("") + "</select>";
-      return "<li>" + move + '<a href="' + link("t/" + o.id) + '">' + cover(o, "tiny") + "<strong>" + (n < 3 ? "<b>" + (n + 1) + "</b> " : "") + esc(o.title) + "</strong></a>"
-        + '<div class="moves"><button type="button" class="round" aria-label="' + esc(T("{0} höher", o.title)) + '" data-do="rank" data-v="-1" data-id="' + o.id + '"' + (n ? "" : " disabled") + ">" + icon("up") + "</button>"
-        + '<button type="button" class="round" aria-label="' + esc(T("{0} tiefer", o.title)) + '" data-do="rank" data-v="1" data-id="' + o.id + '"' + (n < best.length - 1 ? "" : " disabled") + ">" + icon("down") + "</button></div></li>";
-    }).join("") + "</ol>" + (best.length > 5 ? '<button type="button" class="more all ranks" aria-expanded="' + !!all + '" data-do="ranks" data-v="' + kind + '">' + (all ? T("Nur die ersten 5 zeigen") : T("Alle {0} Plätze zeigen", best.length)) + icon(all ? "up" : "down") + "</button>" : "");
+      var podium = o.rank <= 3, from = last + 1, to = o.rank - 1, html = "";
+      last = o.rank;
+      for (; from <= 3 && from <= to; from++) html += '<li class="podium p' + from + ' open">' + T("Platz {0} ist frei", from) + "</li>";
+      if (from <= to) html += '<li class="open">' + (from === to ? T("Platz {0} ist frei", from) : T("Platz {0} bis {1} sind frei", from, to)) + "</li>";
+      return html + '<li data-flip="' + o.id + '"' + (podium ? ' class="podium p' + o.rank + '"' : "") + ">" + (podium ? "" : placeOf(o)) + '<a href="' + link("t/" + o.id) + '">' + cover(o, "tiny") + "<strong>" + esc(o.title) + "</strong></a>" + (podium ? placeOf(o) : "")
+        + '<div class="moves"><button type="button" class="round" aria-label="' + esc(T("{0} höher", o.title)) + '" data-do="rank" data-v="-1" data-id="' + o.id + '"' + (o.rank > 1 ? "" : " disabled") + ">" + icon("up") + "</button>"
+        + '<button type="button" class="round" aria-label="' + esc(T("{0} tiefer", o.title)) + '" data-do="rank" data-v="1" data-id="' + o.id + '"' + (o.rank < 50 ? "" : " disabled") + ">" + icon("down") + "</button></div></li>";
+    }).join("") + "</ol>" + (best.length > 5 ? '<button type="button" class="more all ranks" aria-expanded="' + !!all + '" data-do="ranks" data-v="' + kind + '">' + (all ? T("Nur die ersten 5 zeigen") : T("Alle {0} Titel zeigen", best.length)) + icon(all ? "up" : "down") + "</button>" : "");
   }
   function pageTitle(id) {
     var o = Store.get(id);
@@ -742,8 +754,45 @@
       [].forEach.call(n.elements, function (e) { if (e.name && e.name in was) e.value = was[e.name]; });
     };
   }
+  // ---------- Bewegung ----------
+  // Bewegt sich nur, was sich durch einen Tipp geändert hat. Ältere Geräte und „Bewegung reduzieren“ zeigen sofort das Ergebnis.
+  var EASE = "cubic-bezier(.2,.8,.2,1)", slide = 0;
+  function calmly() { return !$main.animate || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches); }
+  function each(css, f) { [].forEach.call($main.querySelectorAll(css), f); }
+  function before() { // merkt sich Plätze und Balken und bewegt sie nach dem Neuzeichnen vom alten zum neuen Stand
+    if (calmly()) return function () {};
+    var at = {}, bars = {}, any = false, page = path();
+    each("[data-flip]", function (e) { at[e.getAttribute("data-flip")] = e.getBoundingClientRect(); any = true; });
+    each("[data-bar]", function (e) { bars[e.getAttribute("data-bar")] = e.firstChild.style.width; });
+    return function () {
+      if (path() !== page) return;
+      each("[data-flip]", function (e) {
+        var old = at[e.getAttribute("data-flip")], now = e.getBoundingClientRect();
+        if (!old) { if (any) e.animate([{ opacity: 0, transform: "translateY(-10px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: EASE }); return; }
+        var x = old.left - now.left, y = old.top - now.top;
+        if (Math.abs(x) + Math.abs(y) < 2) return;
+        e.animate([{ transform: "translate(" + x + "px," + y + "px)" }, { transform: "none" }], { duration: 340, easing: EASE });
+      });
+      each("[data-bar]", function (e) {
+        var was = bars[e.getAttribute("data-bar")], now = e.firstChild.style.width;
+        if (was && was !== now) e.firstChild.animate([{ width: was }, { width: now }], { duration: 450, easing: EASE });
+      });
+    };
+  }
+  function pop(css, gap) {
+    if (calmly()) return;
+    var n = 0;
+    each(css, function (e) { e.animate([{ transform: "scale(.6)" }, { transform: "scale(1.25)", offset: .55 }, { transform: "scale(1)" }], { duration: 320, delay: (gap || 0) * n++, easing: "ease-out", fill: "backwards" }); });
+  }
+  function enter() { // neue Seite: vorwärts von rechts, zurück von links
+    if (!slide || calmly()) return;
+    var root = document.documentElement;
+    root.classList.add("moving");
+    $main.animate([{ opacity: 0, transform: "translateX(" + slide * 22 + "px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: EASE }).onfinish = function () { root.classList.remove("moving"); };
+    slide = 0;
+  }
   function draw(keep, to) {
-    var p = path(), y = window.pageYOffset, refocus = to === undefined ? focused() : null, refill = keep ? halfDone() : null, part = [p.split("/")[0], p.split("/").slice(1).join("/")];
+    var moved = keep ? before() : null, p = path(), y = window.pageYOffset, refocus = to === undefined ? focused() : null, refill = keep ? halfDone() : null, part = [p.split("/")[0], p.split("/").slice(1).join("/")];
     drawNav(p);
     $main.className = part[0];
     if (p === "neu") { $main.innerHTML = pageAdd(); search(); }
@@ -770,6 +819,7 @@
       h.focus({ preventScroll: true });
     }
     window.scrollTo(0, keep ? y : to || 0);
+    if (keep) moved(); else enter();
   }
 
   // ---------- Neue Versionen ----------
@@ -818,6 +868,19 @@
       if ($toast.contains(document.activeElement)) hide = setTimeout(away, 5000); else $toast.className = "";
     }, label ? 20000 : 7000);
   }
+  function putAt(id, place) { // direkt auf einen Platz von 1 bis 50
+    var o = Store.get(id);
+    if (!Store.placeRank(id, place)) return toast(T("Die Rangliste ist voll, sie hat 50 Plätze."));
+    if (Store.ranked(o.kind).indexOf(o) > 4) view.ranks[o.kind] = true; // sonst wäre er gleich wieder versteckt
+    draw(true);
+    var again = $main.querySelector('.place[data-id="' + id + '"]');
+    if (again) {
+      again.focus({ preventScroll: true });
+      var box = again.getBoundingClientRect();
+      if (box.top < 0 || box.bottom > window.innerHeight - 80) window.scrollBy(0, box.top - window.innerHeight / 2);
+    }
+    toast(T("{0}: Platz {1}", o.title, o.rank));
+  }
   function full() { toast(T("Speichern ging nicht. Der Speicher der App ist voll oder gesperrt.")); }
   function open(id) { location.hash = link("t/" + id); }
   function finished(o) { toast(T("{0} ist fertig.", o.title), path() === "t/" + o.id || o.rating ? "" : T("Bewerten"), function () { open(o.id); }); }
@@ -842,11 +905,12 @@
       draw(true);
       if (v === "Completed") finished(o);
     },
-    rate: function (b, id, v) { if (!Store.update(id, { rating: Store.get(id).rating === Number(v) ? 0 : Number(v) })) full(); draw(true); },
+    rate: function (b, id, v) { if (!Store.update(id, { rating: Store.get(id).rating === Number(v) ? 0 : Number(v) })) full(); draw(true); pop(".stars .on .i", 22); },
     fav: function (b, id) {
       var o = Store.update(id, { fav: !Store.get(id).fav });
       if (!o) return full();
       draw(true);
+      pop(".heart .i");
       if (o.fav) toast(T("{0} ist bei deinen Favoriten.", o.title), T("Zu den Favoriten"), function () { location.hash = link("favoriten"); });
     },
     ranked: function (b, id) {
@@ -855,7 +919,7 @@
       if (!was && Store.ranked(o.kind).length >= 50) return toast(T("Die Rangliste ist voll, sie hat 50 Plätze."), T("Zur Rangliste"), go);
       Store.setRank(id, !was);
       draw(true);
-      if (was) toast(T("{0} steht nicht mehr in der Rangliste.", o.title), T("Rückgängig"), function () { Store.setRank(id, true); Store.placeRank(id, was); draw(true); });
+      if (was) toast(T("{0} steht nicht mehr in der Rangliste.", o.title), T("Rückgängig"), function () { Store.placeRank(id, was); draw(true); });
       else toast(T("Platz {0} in der Rangliste", Store.get(id).rank), path() === "k/" + o.kind ? "" : T("Zur Rangliste"), go);
     },
     rank: function (b, id, v) { Store.moveRank(id, Number(v)); draw(true); },
@@ -891,6 +955,7 @@
       if (!p) return;
       if (!Store.keepPerson(p, on)) return full();
       b.setAttribute("aria-pressed", on);
+      pop(".heart .i");
       toast(T(on ? "{0} ist bei deinen Personen gespeichert." : "{0} ist nicht mehr gespeichert.", p.name));
       if (path() === "personen") drawPeople();
     },
@@ -1003,14 +1068,7 @@
       Own.read(t.files[0]).then(function (data) { view.picture = { id: id, data: data }; drawPicture(id); say(T("Bild ausgewählt")); },
         function () { t.value = ""; toast(T("Dieses Bild ließ sich nicht lesen. Nimm ein anderes, zum Beispiel ein Foto oder Bildschirmfoto.")); });
     }
-    else if (what === "rank-add" && t.value) actions.ranked(t, t.value);
-    else if (what === "place") {
-      Store.placeRank(id, Number(t.value));
-      draw(true);
-      say(T("Platz {0} in der Rangliste", Store.get(id).rank));
-      var again = $main.querySelector('.place[data-id="' + id + '"]');
-      if (again) again.focus({ preventScroll: true });
-    }
+    else if (what === "place") putAt(id, Number(t.value));
     else if (what === "done") { Store.update(id, { done: t.value }); }
     else if (t.id === "file" && t.files[0]) {
       var r = new FileReader();
@@ -1021,6 +1079,7 @@
   });
   document.addEventListener("submit", function (e) {
     var f = e.target, what = f.getAttribute("data-form"), el = f.elements;
+    if (what === "rank") { e.preventDefault(); return putAt(el.title.value, Number(el.place.value)); }
     if (!what) return;
     e.preventDefault();
     if (what === "text") return load(el.raw.value);
@@ -1065,6 +1124,7 @@
     view.find = "";
     view.picture = null;
     document.body.classList.remove("finding");
+    slide = back ? -1 : 1;
     draw(false, back ? places[p] : 0); // beim Zurückgehen wieder an dieselbe Stelle
   });
   window.addEventListener("storage", function () { Store.reload(); draw(true); });
