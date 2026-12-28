@@ -4,7 +4,7 @@
   var DID = { Serie: "Folge gesehen", Anime: "Folge gesehen", Podcast: "Folge gehört", Manga: "Kapitel gelesen", Spiel: "Stunde gespielt" };
   var COLORS = ["#38434f", "#27584f", "#6e2328", "#5a4b26", "#35593a", "#85401f", "#4d4a63", "#2d5a78"];
   var $nav = document.getElementById("nav"), $main = document.getElementById("main"), $toast = document.getElementById("toast");
-  var view = { ranks: {}, tab: {}, genre: {}, find: "", q: "", kind: "", hits: {}, mood: { kind: "", short: false }, pick: null, year: null, manual: false };
+  var view = { ranks: {}, sorting: "", tab: {}, genre: {}, find: "", q: "", kind: "", hits: {}, mood: { kind: "", short: false }, pick: null, year: null, manual: false };
   var BYSA = '<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.' + LANG + '" target="_blank" rel="noopener">CC BY-SA 4.0</a>';
   function out(url, name) { return '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + name + "</a>"; }
   function sources() {
@@ -147,21 +147,16 @@
   function pageKind(kind) {
     var items = Store.all().filter(function (i) { return i.kind === kind; }), best = Store.ranked(kind);
     if (!items.length) return "<h1>" + T(MANY[kind]) + "</h1>" + empty(T("Noch nichts hier"), T("Unter „Titel hinzufügen“ kannst du suchen oder in beliebten Titeln stöbern."));
-    return "<h1>" + T(MANY[kind]) + "</h1><h2>" + T("Rangliste") + "</h2>" + (best.length ? ranking(kind, best) : '<p class="quiet">' + T("Noch leer. Nimm hier deinen ersten Titel auf.") + "</p>") + rankPick(items) + shelf(kind, items);
+    var sorting = view.sorting === kind;
+    return "<h1>" + T(MANY[kind]) + '</h1><div class="split"><h2>' + T("Rangliste") + "</h2>" + (best.length ? '<button type="button" class="more" data-do="sorting" data-v="' + kind + '" aria-label="' + T(sorting ? "Fertig" : "Bearbeiten") + ", " + T("Rangliste") + '">' + T(sorting ? "Fertig" : "Bearbeiten") + "</button>" : "") + "</div>"
+      + (best.length ? ranking(kind, best, sorting) : '<p class="quiet">' + T("Noch leer. Nimm hier deinen ersten Titel auf.") + "</p>") + (sorting || !best.length ? rankPick(items) : "") + shelf(kind, items);
   }
-  // Alle 50 Plätze zur Auswahl. Bei belegten steht dabei, wer dort steht.
-  function spots(kind, id, chosen) {
-    var on = {}, html = "";
-    Store.ranked(kind).forEach(function (i) { on[i.rank] = i; });
-    for (var n = 1; n <= 50; n++) html += '<option value="' + n + '"' + (n === chosen ? " selected" : "") + ">" + n + (on[n] && on[n].id !== id ? ": " + esc(on[n].title) : "") + "</option>";
-    return html;
-  }
-  function placeOf(o) { return '<select class="place" aria-label="' + esc(T("Platz von {0}", o.title)) + '" data-change="place" data-id="' + o.id + '">' + spots(o.kind, o.id, o.rank) + "</select>"; }
+  function placeOf(o) { return '<input type="number" inputmode="numeric" min="1" max="50" class="place" aria-label="' + esc(T("Platz von {0}", o.title)) + '" data-change="place" data-id="' + o.id + '" value="' + o.rank + '">'; }
   function rankPick(items) { // Titel gleich hier auf einen Platz setzen, ohne ihn erst zu öffnen
     var free = items.filter(function (i) { return !i.rank; }).sort(function (a, b) { return a.title.toLowerCase() < b.title.toLowerCase() ? -1 : 1; });
     return free.length ? '<form class="rankpick" data-form="rank"><label>' + T("Titel aufnehmen") + '<select name="title">'
-      + free.map(function (i) { return '<option value="' + i.id + '">' + esc(i.title) + "</option>"; }).join("") + '</select></label><label class="at">' + T("Auf Platz") + '<select name="place">' + spots(items[0].kind, "", Store.freeRank(items[0].kind) || 50)
-      + '</select></label><button class="plain">' + icon("plus") + T("Aufnehmen") + "</button></form>" : "";
+      + free.map(function (i) { return '<option value="' + i.id + '">' + esc(i.title) + "</option>"; }).join("") + '</select></label><label class="at">' + T("Auf Platz") + '<input type="number" inputmode="numeric" min="1" max="50" name="place" value="' + (Store.freeRank(items[0].kind) || 50)
+      + '"></label><button class="plain">' + icon("plus") + T("Aufnehmen") + "</button></form>" : "";
   }
   function rankLine(o) { // auf der Titelseite, getrennt vom Herz
     return '<div class="rankline">' + (o.rank ? '<label>' + icon("trophy") + T("Platz") + " " + placeOf(o) + '</label><a class="more" href="' + link("k/" + o.kind) + '">' + T("Zur Rangliste") + '</a><button type="button" class="more quietly" data-do="ranked" data-id="' + o.id + '" aria-label="' + T("Entfernen") + ", " + T("Rangliste") + '">' + T("Entfernen") + "</button>"
@@ -175,16 +170,17 @@
     }).join("") : '<p class="quiet">' + T("Tippe bei einem Titel oben rechts auf das Herz, dann steht er hier.") + "</p>") + (who.length ? "<h2>" + T("Personen") + "</h2>" + faces(who) : "");
   }
   // Erst 5 Titel, aufgeklappt alle. Jeder Titel hat einen festen Platz von 1 bis 50, dazwischen darf etwas frei bleiben.
-  function ranking(kind, best) {
+  // Zum Ansehen stehen nur Zahlen da. Felder und Pfeile kommen erst mit „Bearbeiten“.
+  function ranking(kind, best, sorting) {
     var all = view.ranks[kind], show = all ? best : best.slice(0, 5), last = 0;
-    return '<ol class="rank">' + show.map(function (o, n) {
-      var podium = o.rank <= 3, from = last + 1, to = o.rank - 1, html = "";
+    return '<ol class="rank' + (sorting ? " sorting" : "") + '">' + show.map(function (o) {
+      var podium = !sorting && o.rank <= 3, html = "";
+      for (var free = last + 1; !sorting && free <= 3 && free < o.rank; free++) html += '<li class="podium p' + free + ' open">' + T("Platz {0} ist frei", free) + "</li>";
       last = o.rank;
-      for (; from <= 3 && from <= to; from++) html += '<li class="podium p' + from + ' open">' + T("Platz {0} ist frei", from) + "</li>";
-      if (from <= to) html += '<li class="open">' + (from === to ? T("Platz {0} ist frei", from) : T("Platz {0} bis {1} sind frei", from, to)) + "</li>";
-      return html + '<li data-flip="' + o.id + '"' + (podium ? ' class="podium p' + o.rank + '"' : "") + ">" + (podium ? "" : placeOf(o)) + '<a href="' + link("t/" + o.id) + '">' + cover(o, "tiny") + "<strong>" + esc(o.title) + "</strong></a>" + (podium ? placeOf(o) : "")
-        + '<div class="moves"><button type="button" class="round" aria-label="' + esc(T("{0} höher", o.title)) + '" data-do="rank" data-v="-1" data-id="' + o.id + '"' + (o.rank > 1 ? "" : " disabled") + ">" + icon("up") + "</button>"
-        + '<button type="button" class="round" aria-label="' + esc(T("{0} tiefer", o.title)) + '" data-do="rank" data-v="1" data-id="' + o.id + '"' + (o.rank < 50 ? "" : " disabled") + ">" + icon("down") + "</button></div></li>";
+      return html + '<li data-flip="' + o.id + '"' + (podium ? ' class="podium p' + o.rank + '"' : "") + ">" + (sorting ? placeOf(o) : "") + '<a href="' + link("t/" + o.id) + '">' + (podium || sorting ? "" : '<b class="nr">' + o.rank + "</b> ") + cover(o, "tiny")
+        + "<strong>" + (podium ? "<b>" + o.rank + "</b> " : "") + esc(o.title) + "</strong></a>"
+        + (sorting ? '<div class="moves"><button type="button" class="round" aria-label="' + esc(T("{0} höher", o.title)) + '" data-do="rank" data-v="-1" data-id="' + o.id + '"' + (o.rank > 1 ? "" : " disabled") + ">" + icon("up") + "</button>"
+        + '<button type="button" class="round" aria-label="' + esc(T("{0} tiefer", o.title)) + '" data-do="rank" data-v="1" data-id="' + o.id + '"' + (o.rank < 50 ? "" : " disabled") + ">" + icon("down") + "</button></div>" : "") + "</li>";
     }).join("") + "</ol>" + (best.length > 5 ? '<button type="button" class="more all ranks" aria-expanded="' + !!all + '" data-do="ranks" data-v="' + kind + '">' + (all ? T("Nur die ersten 5 zeigen") : T("Alle {0} Titel zeigen", best.length)) + icon(all ? "up" : "down") + "</button>" : "");
   }
   function pageTitle(id) {
@@ -869,17 +865,22 @@
     }, label ? 20000 : 7000);
   }
   function putAt(id, place) { // direkt auf einen Platz von 1 bis 50
-    var o = Store.get(id);
+    var o = Store.get(id), was = document.activeElement;
+    place = Math.max(1, Math.min(50, Math.round(place) || o.rank || Store.freeRank(o.kind)));
     if (!Store.placeRank(id, place)) return toast(T("Die Rangliste ist voll, sie hat 50 Plätze."));
     if (Store.ranked(o.kind).indexOf(o) > 4) view.ranks[o.kind] = true; // sonst wäre er gleich wieder versteckt
-    draw(true);
-    var again = $main.querySelector('.place[data-id="' + id + '"]');
-    if (again) {
-      again.focus({ preventScroll: true });
-      var box = again.getBoundingClientRect();
-      if (box.top < 0 || box.bottom > window.innerHeight - 80) window.scrollBy(0, box.top - window.innerHeight / 2);
-    }
     toast(T("{0}: Platz {1}", o.title, o.rank));
+    // Kurz warten: Der Tipp, der das Feld verlässt, soll seinen Knopf noch treffen.
+    setTimeout(function () {
+      var now = document.activeElement, row, box;
+      draw(true);
+      if (now !== was && now !== document.body && now !== null) return;
+      row = $main.querySelector('.rank [data-flip="' + id + '"] a') || $main.querySelector(".rankline a");
+      if (!row) return;
+      row.focus({ preventScroll: true }); // nicht ins Feld, sonst ginge die Tastatur wieder auf
+      box = row.getBoundingClientRect();
+      if (box.top < 0 || box.bottom > window.innerHeight - 80) window.scrollBy(0, box.top - window.innerHeight / 2);
+    }, 250);
   }
   function full() { toast(T("Speichern ging nicht. Der Speicher der App ist voll oder gesperrt.")); }
   function open(id) { location.hash = link("t/" + id); }
@@ -923,6 +924,7 @@
       else toast(T("Platz {0} in der Rangliste", Store.get(id).rank), path() === "k/" + o.kind ? "" : T("Zur Rangliste"), go);
     },
     rank: function (b, id, v) { Store.moveRank(id, Number(v)); draw(true); },
+    sorting: function (b, id, v) { view.sorting = view.sorting === v ? "" : v; draw(true); },
     ranks: function (b, id, v) { view.ranks[v] = !view.ranks[v]; draw(true); },
     remove: function (b, id) {
       var o = Store.remove(id);
@@ -1077,6 +1079,10 @@
       r.readAsText(t.files[0]);
     }
   });
+  document.addEventListener("focusin", function (e) { // die alte Platzzahl ist gleich markiert, man tippt einfach drüber
+    var t = e.target;
+    if (t.tagName === "INPUT" && (t.className === "place" || t.name === "place")) setTimeout(function () { t.select(); }, 0);
+  });
   document.addEventListener("submit", function (e) {
     var f = e.target, what = f.getAttribute("data-form"), el = f.elements;
     if (what === "rank") { e.preventDefault(); return putAt(el.title.value, Number(el.place.value)); }
@@ -1123,6 +1129,7 @@
     if (back) trail.pop(); else trail.push(p);
     view.find = "";
     view.picture = null;
+    view.sorting = "";
     document.body.classList.remove("finding");
     slide = back ? -1 : 1;
     draw(false, back ? places[p] : 0); // beim Zurückgehen wieder an dieselbe Stelle
