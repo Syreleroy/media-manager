@@ -249,16 +249,25 @@
     if (demo || !o || o.kind !== "Manga" || mangaDone[id]) return;
     mangaDone[id] = true;
     Sources.manga(o).then(function (r) {
-      var now = Store.get(id), f = r.found, change = {};
-      if (!now || !f.total && !f.volumes && !f.run) return;
-      ["total", "volumes"].forEach(function (k) { if (f[k] && (r.sure || !now[k])) change[k] = f[k]; });
-      if (f.run) change.run = f.run;
-      if (!now.cover && f.cover) change.cover = f.cover;
-      if (!now.by && f.by) change.by = f.by;
-      Store.setInfo(id, change);
-      if (path() === "t/" + id && !typing()) draw(true);
+      if (mangaFound(id, r) && path() === "t/" + id && !typing()) draw(true);
     }, function () { mangaDone[id] = false; });
   }
+  // Die Quelle nennt nur die Kapitelzahl, kein Datum. Neu ist, was seit dem letzten Nachsehen dazukam.
+  function mangaFound(id, r) {
+    var now = Store.get(id), f = r.found, change = {}, was = now && now.total;
+    if (!now || !f.total && !f.volumes && !f.run) return false;
+    ["total", "volumes"].forEach(function (k) { if (f[k] && (r.sure || !now[k])) change[k] = f[k]; });
+    if (f.run) change.run = f.run;
+    if (!now.cover && f.cover) change.cover = f.cover;
+    if (!now.by && f.by) change.by = f.by;
+    Store.setInfo(id, change);
+    var list = ((news.own[id] || {}).list || []).filter(function (e) { return e.date >= shift(-30); });
+    if (was && change.total > was) list = [{ date: shift(0), from: list.length ? list[0].from : was + 1, to: change.total }];
+    news.own[id] = { at: Date.now(), list: list };
+    keepNews();
+    return true;
+  }
+  function keepNews() { try { localStorage.setItem(NEWS, JSON.stringify(news.own)); } catch (e) { /* nicht schlimm */ } }
   var mangaDone = {};
   function typing() { return /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName); }
   var castDone = {};
@@ -475,23 +484,32 @@
     return name + ", " + p[2] + "." + p[1] + "." + (day.slice(0, 4) === shift(0).slice(0, 4) ? "" : p[0]);
   }
   function part(e) { return (e.season ? T("Staffel {0}", e.season) + ", " : "") + (e.number ? T("Folge {0}", e.number) : T("Special")) + (e.title && !/^(Episode|Folge) \d+$/.test(e.title) ? ": " + e.title : ""); }
-  function follows(o) { return o.state !== "Dropped" && (o.kind === "Serie" || o.kind === "Anime" || o.kind === "Film" && o.state !== "Completed"); }
+  function follows(o) { return o.state !== "Dropped" && (o.kind === "Serie" || o.kind === "Anime" || o.kind === "Film" && o.state !== "Completed" || o.kind === "Manga" && o.run !== "fertig"); }
   function ownNews() { // [{ o, date, text }], nach Datum
     var out = [];
     Store.all().filter(follows).forEach(function (o) {
-      ((news.own[o.id] || {}).list || []).forEach(function (e) { if (e.date) out.push({ o: o, date: e.date, text: o.kind === "Film" ? T(e.german ? "Filmstart in Deutschland" : "Premiere") : part(e) }); });
+      ((news.own[o.id] || {}).list || []).forEach(function (e) { if (e.date) out.push({ o: o, date: e.date, text: o.kind === "Film" ? T(e.german ? "Filmstart in Deutschland" : "Premiere") : o.kind === "Manga" ? chapters(e) : part(e) }); });
     });
     return out.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   }
+  function chapters(e) { return e.from < e.to ? T("Neu: Kapitel {0} bis {1}", e.from, e.to) : T("Neu: Kapitel {0}", e.to); }
+  function mangaNews() { // erst frisch entdeckte Kapitel, dann laufende Manga mit ungelesenen
+    var own = ownNews().filter(function (n) { return n.o.kind === "Manga" && n.date >= shift(-14); }).reverse(), seen = {};
+    own.forEach(function (n) { seen[n.o.id] = 1; });
+    return own.concat(Store.all().filter(function (o) { return o.kind === "Manga" && follows(o) && o.state !== "Watchlist" && o.total > o.now && !seen[o.id]; })
+      .sort(function (a, b) { return (a.total - a.now) - (b.total - b.now); }).map(function (o) {
+        return { o: o, text: T("Kapitel {0} ist da", o.total) + ", " + T("{0} ungelesen", o.total - o.now) };
+      })).slice(0, 20);
+  }
   function newsRow(n) {
-    return '<a class="hit" href="' + link("t/" + n.o.id) + '">' + cover(n.o, "tiny") + "<div><strong>" + esc(n.o.title) + "</strong><span>" + esc(n.text) + "</span></div><b class=\"when\">" + when(n.date) + "</b></a>";
+    return '<a class="hit" href="' + link("t/" + n.o.id) + '">' + cover(n.o, "tiny") + "<div><strong>" + esc(n.o.title) + "</strong><span>" + esc(n.text) + "</span></div>" + (n.date ? "<b class=\"when\">" + when(n.date) + "</b>" : "") + "</a>";
   }
   function soonBox() { // kurze Fassung für die Startseite
     var soon = ownNews().filter(function (n) { return n.date >= shift(-2) && n.date <= shift(14); }).slice(0, 3);
     return soon.length ? '<h2>' + T("Neues") + '</h2><div class="hits">' + soon.map(newsRow).join("") + '</div><a class="more" href="' + link("neues") + '">' + T("Alle Neuigkeiten") + icon("right") + "</a>" : "";
   }
   function pageNews() {
-    var day = shift(view.day || 0), own = ownNews(), old = own.filter(function (n) { return n.date < shift(0) && n.date >= shift(-14); }).reverse(), next = own.filter(function (n) { return n.date >= shift(0); });
+    var day = shift(view.day || 0), manga = mangaNews(), own = ownNews().filter(function (n) { return n.o.kind !== "Manga"; }), old = own.filter(function (n) { return n.date < shift(0) && n.date >= shift(-14); }).reverse(), next = own.filter(function (n) { return n.date >= shift(0); });
     var air = news.air[day] || { wait: true }, films = news.films || { wait: true }, today = shift(0);
     var again = ' <button type="button" class="more" data-do="news-again">' + T("Noch einmal versuchen") + '</button></p>';
     function airList(kind) {
@@ -503,12 +521,13 @@
     return "<h1>" + T("Neues") + "</h1><h2>" + T("Deine Titel") + "</h2>"
       + (next.length ? '<h3>' + T("Kommt bald") + '</h3><div class="hits">' + next.slice(0, 20).map(newsRow).join("") + "</div>" : "")
       + (old.length ? '<h3>' + T("Gerade erschienen") + '</h3><div class="hits">' + old.map(newsRow).join("") + "</div>" : "")
-      + (next.length || old.length ? "" : '<p class="quiet">' + (news.busy ? T("Wird geladen…") : T("Zu deinen Serien, Anime und Filmen ist gerade nichts angekündigt.")) + "</p>")
+      + (manga.length ? '<h3>' + T("Neue Manga-Kapitel") + '</h3><div class="hits">' + manga.map(newsRow).join("") + "</div>" : "")
+      + (next.length || old.length || manga.length ? "" : '<p class="quiet">' + (news.busy ? T("Wird geladen…") : T("Zu deinen Serien, Anime, Manga und Filmen gibt es gerade nichts Neues.")) + "</p>")
       + '<h2>' + T("Läuft gerade") + '</h2><div class="chips">' + [["-1", "Gestern"], ["0", "Heute"], ["1", "Morgen"]].map(function (d) { return chip(T(d[1]), String(view.day || 0) === d[0], "day", d[0]); }).join("") + "</div>"
       + (air.wait ? '<p class="quiet">' + T("Wird geladen…") + '</p>' : air.error ? '<p class="quiet">' + T("{0} lassen sich gerade nicht laden.", T("Die Sendungen")) + again : airList("Anime") + airList("Serie") || '<p class="quiet">' + T("An diesem Tag läuft nichts Bekanntes.") + '</p>')
       + "<h2>" + T("Kinofilme") + "</h2>" + (films.wait ? '<p class="quiet">' + T("Wird geladen…") + '</p>' : films.error ? '<p class="quiet">' + T("{0} lassen sich gerade nicht laden.", T("Die Filme")) + again
         : filmList(T("Neu im Kino"), films.list.filter(function (f) { return f.date <= today; }).reverse().slice(0, 12)) + filmList(T("Demnächst"), films.list.filter(function (f) { return f.date > today; }).slice(0, 14)))
-      + '<p class="quiet source">' + T("Folgen und Sendungen: {0}, Lizenz {1}. Filmstarts: Wikidata, einzelne können fehlen oder sich verschieben.", out("https://www.tvmaze.com", "TVmaze"), BYSA) + "</p>";
+      + '<p class="quiet source">' + T("Folgen und Sendungen: {0}, Lizenz {1}. Filmstarts: Wikidata, einzelne können fehlen oder sich verschieben.", out("https://www.tvmaze.com", "TVmaze"), BYSA) + " " + T("Manga-Kapitel: {0}. Die App sieht beim Öffnen nach, ob welche dazugekommen sind.", out("https://mangabaka.org", "MangaBaka")) + "</p>";
   }
   function newsChanged() {
     if (path() === "neues") draw(true);
@@ -536,8 +555,8 @@
   function loadOwnNews() {
     if (demo || news.busy) return;
     var all = Store.all().filter(follows).filter(function (o) { return o.src && !(news.own[o.id] && Date.now() - news.own[o.id].at < 21600000); });
-    var shows = all.filter(function (o) { return o.kind !== "Film" && o.run !== "fertig"; }), films = all.filter(function (o) { return o.kind === "Film"; }).slice(0, 60);
-    if (!shows.length && !films.length) return;
+    var shows = all.filter(function (o) { return o.kind !== "Film" && o.kind !== "Manga" && o.run !== "fertig"; }), mangas = all.filter(function (o) { return o.kind === "Manga"; }), films = all.filter(function (o) { return o.kind === "Film"; }).slice(0, 60);
+    if (!shows.length && !films.length && !mangas.length) return;
     news.busy = true;
     function keep(id, list) { news.own[id] = { at: Date.now(), list: list }; }
     function next() {
@@ -551,11 +570,19 @@
         return new Promise(function (go) { setTimeout(go, 600); }); // TVmaze erlaubt 20 Anfragen in 10 Sekunden
       }).then(next);
     }
+    function nextManga() {
+      var o = mangas.shift();
+      if (!o) return;
+      return Sources.manga(o).then(function (r) { if (!mangaFound(o.id, r)) keep(o.id, []); }, function () {}).then(function () {
+        newsChanged();
+        return new Promise(function (go) { setTimeout(go, 700); });
+      }).then(nextManga);
+    }
     var starts = films.length ? Sources.releases(films).then(function (r) { films.forEach(function (o) { keep(o.id, r[o.id] ? [r[o.id]] : []); }); newsChanged(); }, function () {}) : null;
-    Promise.all([next(), starts]).then(function () {
+    Promise.all([next(), nextManga(), starts]).then(function () {
       news.busy = false;
       Object.keys(news.own).forEach(function (id) { if (!Store.get(id)) delete news.own[id]; });
-      try { localStorage.setItem(NEWS, JSON.stringify(news.own)); } catch (e) { /* nicht schlimm */ }
+      keepNews();
       newsChanged();
     });
   }

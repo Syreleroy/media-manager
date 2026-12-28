@@ -35,7 +35,7 @@ Eine App für Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Du samm
 - **Eigenes Bild:** Öffne bei einem Titel „Angaben ändern“ und wähle ein Bild von deinem Gerät.
 - **Sprache:** Stellst du unter „Einstellungen“ (auf dem Handy „Mehr“) ein.
 - **Personen:** Suche Schauspieler, Regisseure, Autoren und Mangaka und füge ihre Titel hinzu. Auf dem Handy unter „Mehr“.
-- **Neues** zeigt neue Folgen und Filmstarts zu deinen Titeln, was gerade läuft und neue Kinofilme.
+- **Neues** zeigt neue Folgen, Manga-Kapitel und Filmstarts zu deinen Titeln, was gerade läuft und neue Kinofilme.
 - **Was heute?** schlägt dir einen Titel von deiner Watchlist vor. Auf dem Handy unter „Mehr“.
 - **Sicherung:** Deine Titel liegen nur auf deinem Gerät. Speichere unter „Einstellungen“ (auf dem Handy „Mehr“) ab und zu eine Sicherungsdatei. Damit holst du sie zurück oder nimmst sie auf ein anderes Gerät mit.
 - **Updates:** Gibt es eine neue Version, steht das oben in der App. Tippe auf „Aktualisieren“. Deine Titel bleiben erhalten.
@@ -71,7 +71,7 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 - **Your own picture:** Open "Edit details" on a title and choose a picture from your device.
 - **Language:** Choose it in the settings ("More" on phones).
 - **People:** Search for actors, directors, authors and manga artists and add their titles. On phones, it's under "More".
-- **What’s new** shows new episodes and movie releases for your titles, what is airing now and new movies in German cinemas.
+- **What’s new** shows new episodes, manga chapters and movie releases for your titles, what is airing now and new movies in German cinemas.
 - **What today?** suggests a title from your watchlist. On phones, it's under "More".
 - **Backup:** Your titles are stored only on your device. Save a backup file now and then under the settings ("More" on phones). Use it to restore your titles or move them to another device.
 - **Updates:** When there is a new version, the app says so at the top. Tap "Update". Your titles are kept.
