@@ -7,6 +7,19 @@
 <meta name="description" content="Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele an einem Ort.">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#ffffff">
+<script>
+// Hell oder Dunkel schon vor dem ersten Bild festlegen, sonst blitzt es beim Öffnen weiß auf.
+function setLook() {
+  var want = "", dark = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
+  try { want = localStorage.getItem("media-manager-look") || ""; } catch (e) { /* Speicher gesperrt */ }
+  var look = want || (dark && dark.matches ? "dark" : "light");
+  document.documentElement.setAttribute("data-look", look);
+  document.querySelector("meta[name=theme-color]").content = look === "dark" ? "#131517" : "#ffffff";
+  return want;
+}
+setLook();
+if (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").addListener) matchMedia("(prefers-color-scheme: dark)").addListener(setLook);
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Media Manager">

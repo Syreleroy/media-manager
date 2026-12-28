@@ -75,7 +75,7 @@
     var html = top();
     if (demo && demo.waiting() && !Store.all().length) return html + install();
     if (!Store.all().length) return html + install() + empty("Noch keine Titel", "Füge den ersten Film, die erste Serie oder ein Buch hinzu. Hast du eine Sicherungsdatei, kannst du sie in den Einstellungen laden.");
-    html += install();
+    html += install() + reminder();
     if (on.length) html += "<h2>Weiterschauen</h2><div class=\"going\">" + on.slice(0, 6).map(going).join("") + "</div>";
     if (!demo) html += '<div id="soon">' + soonBox() + "</div>";
     return html + "<h2>Meine Medien</h2>" + shelf("start", Store.all());
@@ -89,7 +89,7 @@
         : '<a class="more" href="' + link("t/" + o.id) + '">Seite eintragen</a>') + "</div></div>";
   }
   function top() {
-    return '<div class="top"><label class="search">' + icon("search") + '<input type="search" id="find" placeholder="In meinen Titeln suchen" aria-label="In meinen Titeln suchen" autocomplete="off" value="' + esc(view.find) + '"></label>'
+    return '<div class="top"><label class="search">' + icon("search") + '<input type="search" id="find" placeholder="In meinen Titeln suchen" aria-label="In meinen Titeln suchen" autocomplete="off" enterkeyhint="search" value="' + esc(view.find) + '"></label>'
       + '<a class="primary" href="' + link("neu") + '">' + icon("plus") + "Titel hinzufügen</a></div><div id=\"found\"></div>";
   }
   function install() {
@@ -98,6 +98,15 @@
     return '<div class="hint"><strong>Leg die App zuerst auf deinen Home-Bildschirm.</strong> ' + (ios
       ? "Tippe in Safari auf Teilen und dann auf „Zum Home-Bildschirm“. Die App auf dem Home-Bildschirm hat ihre eigene Liste, trage deine Titel deshalb dort ein."
       : "Öffne das Menü deines Browsers und wähle „App installieren“ oder „Zum Startbildschirm hinzufügen“.") + "</div>";
+  }
+  // Die Titel liegen nur auf dem Gerät. Nach zwei Wochen ohne Sicherung einmal daran erinnern, danach jeden Monat.
+  function reminder() {
+    var last = Store.lastBackup(), late = 0, all = Store.all(), now = Date.now();
+    try { late = Number(localStorage.getItem("media-manager-later")) || 0; } catch (e) { /* Speicher gesperrt */ }
+    if (demo || late > now || !all.length) return "";
+    if (last ? now - new Date(last).getTime() < 2592000000 : now - Math.min.apply(null, all.map(function (i) { return i.added; })) < 1209600000) return "";
+    return '<div class="hint"><strong>Sichere deine Titel</strong>' + (last ? "Die letzte Sicherung ist vom " + dateText(last) + "." : "Es gibt noch keine Sicherung.") + " Deine Titel liegen nur auf diesem Gerät.<br>"
+      + '<a class="plain" href="' + link("mehr") + '">Zur Sicherung</a> <button type="button" class="more" data-do="later">Später</button></div>';
   }
   function empty(head, body) {
     return '<div class="empty"><h2>' + head + "</h2><p>" + body + '</p><a class="primary" href="' + link("neu") + '">' + icon("plus") + "Titel hinzufügen</a></div>";
@@ -170,7 +179,7 @@
     var got = shows[o.id], fold = unfold[o.id] || {};
     if (!hasEpisodes(o) || !got) return "";
     var head = "<h3>Staffeln und Folgen</h3>";
-    if (got.wait) return head + '<p class="quiet">Wird geladen</p>';
+    if (got.wait) return head + '<p class="quiet">Wird geladen…</p>';
     if (got.error) return head + '<p class="quiet">Die Folgen lassen sich gerade nicht laden. <button type="button" class="more" data-do="episodes" data-id="' + o.id + '">Noch einmal versuchen</button></p>';
     if (!got.list.length) return "";
     var can = o.total === got.list.length, today = Store.today(); // sonst passt der Fortschritt nicht zu dieser Zählung
@@ -280,9 +289,14 @@
 
   // ---------- Hinzufügen und Stöbern ----------
   function pageAdd() {
-    return '<h1>Titel hinzufügen</h1><label class="search">' + icon("search") + '<input type="search" id="q" placeholder="Titel suchen" aria-label="Titel suchen" autocomplete="off" autocorrect="off" value="' + esc(view.q) + '"></label>'
+    return '<h1>Titel hinzufügen</h1><label class="search">' + icon("search") + '<input type="search" id="q" placeholder="Titel suchen" aria-label="Titel suchen" autocomplete="off" autocorrect="off" enterkeyhint="search" value="' + esc(view.q) + '"></label>'
       + '<div class="chips">' + chip("Alle", !view.kind, "kind", "") + KINDS.map(function (k) { return chip(MANY[k], view.kind === k, "kind", k); }).join("") + '</div><div id="hits"></div>'
       + '<details class="hand"' + (view.kind === "Spiel" ? " open" : "") + '><summary>Von Hand eintragen</summary><form data-form="new">' + fields({ title: view.q, kind: view.kind || "Film" }) + '<button class="primary">Zur Watchlist hinzufügen</button></form></details>';
+  }
+  function ghosts(n) {
+    var one = '<div class="ghost"><i></i><div><u></u><u></u></div></div>', all = "";
+    while (n--) all += one;
+    return '<span class="hidden">Wird geladen…</span><div class="hits ghosts" aria-hidden="true">' + all + "</div>";
   }
   var turn = 0, timer;
   function search() {
@@ -302,7 +316,7 @@
     if (!box) return;
     var parts = (view.kind ? [view.kind] : KINDS).filter(function (k) { return Sources.search[k]; }).map(function (k) {
       var r = view.hits[k + "|" + q.toLowerCase()] || { wait: true }, head = "<h2>" + (q ? MANY[k] : "Beliebt: " + MANY[k]) + "</h2>";
-      if (r.wait) return head + '<p class="quiet">Wird geladen</p>';
+      if (r.wait) return head + ghosts(view.kind ? 6 : 2);
       if (r.error) return head + '<p class="quiet">' + MANY[k] + ' lassen sich gerade nicht laden. <button type="button" class="more" data-do="again">Noch einmal versuchen</button></p>';
       if (!r.list.length && !q) return view.kind ? '<p class="quiet">Gib oben einen Namen ein, um ' + MANY[k] + " zu suchen.</p>" : "";
       if (!r.list.length) return view.kind ? head + '<p class="quiet">Nichts gefunden. Prüfe die Schreibweise oder trag den Titel von Hand ein.</p>' : "";
@@ -344,7 +358,7 @@
     return Store.person(id) || (view.people || []).concat(BELIEBT.Person || []).filter(function (p) { return p.id === id; })[0];
   }
   function pagePeople() {
-    return '<h1>Personen</h1><label class="search">' + icon("search") + '<input type="search" id="who" placeholder="Person suchen" aria-label="Person suchen" autocomplete="off" autocorrect="off" value="' + esc(view.who || "") + '"></label><div id="people"></div>';
+    return '<h1>Personen</h1><label class="search">' + icon("search") + '<input type="search" id="who" placeholder="Person suchen" aria-label="Person suchen" autocomplete="off" autocorrect="off" enterkeyhint="search" value="' + esc(view.who || "") + '"></label><div id="people"></div>';
   }
   function faces(all) { return '<div class="faces">' + all.map(face).join("") + "</div>"; }
   function drawPeople() {
@@ -371,11 +385,11 @@
   function pagePerson(id) {
     var p = findPerson(id), got = persons[id], html = '<div class="one wide"><button type="button" class="back" data-do="back">' + icon("back") + "Zurück</button>";
     if (got && got.error && !p) return html + '<p class="quiet">Diese Person lässt sich gerade nicht laden.</p><button type="button" class="plain" data-do="person-again" data-id="' + esc(id) + '">Noch einmal versuchen</button></div>';
-    if (!p) return html + '<p class="quiet">Wird geladen</p></div>';
+    if (!p) return html + '<p class="quiet">Wird geladen…</p></div>';
     var full = got && got.name ? got : null;
     html += heart(Store.person(id), "keep", id) + '<div class="head">' + photo(p, "big") + "<div><h1>" + esc(p.name) + "</h1><p>" + esc(full ? full.role : p.role)
       + (full && full.born ? "<br>Geboren am " + dateText(full.born) : "") + (full && full.died ? "<br>Gestorben am " + dateText(full.died) : "") + "</p></div></div>";
-    if (!full) return html + (got && got.error ? '<p class="quiet">Mehr lässt sich gerade nicht laden.</p><button type="button" class="plain" data-do="person-again" data-id="' + esc(id) + '">Noch einmal versuchen</button>' : '<p class="quiet gap">Wird geladen</p>') + "</div>";
+    if (!full) return html + (got && got.error ? '<p class="quiet">Mehr lässt sich gerade nicht laden.</p><button type="button" class="plain" data-do="person-again" data-id="' + esc(id) + '">Noch einmal versuchen</button>' : '<p class="quiet gap">Wird geladen…</p>') + "</div>";
     if (full.about) html += '<h3>Über die Person</h3><p class="story">' + esc(full.about) + "</p>";
     html += full.works.length ? "<h2>Bekannt aus</h2><div class=\"hits\">" + full.works.map(hit).join("") + "</div>" : '<p class="quiet gap">Zu dieser Person sind noch keine Titel eingetragen.</p>';
     return html + '<p class="quiet source">Angaben: <a href="https://www.wikidata.org/wiki/' + esc(id) + '" target="_blank" rel="noopener">Wikidata</a>. Cover von Serien: TVmaze.'
@@ -438,10 +452,10 @@
     return "<h1>Neues</h1><h2>Deine Titel</h2>"
       + (next.length ? '<h3>Kommt bald</h3><div class="hits">' + next.slice(0, 20).map(newsRow).join("") + "</div>" : "")
       + (old.length ? '<h3>Gerade erschienen</h3><div class="hits">' + old.map(newsRow).join("") + "</div>" : "")
-      + (next.length || old.length ? "" : '<p class="quiet">' + (news.busy ? "Wird geladen" : "Zu deinen Serien, Anime und Filmen ist gerade nichts angekündigt.") + "</p>")
+      + (next.length || old.length ? "" : '<p class="quiet">' + (news.busy ? "Wird geladen…" : "Zu deinen Serien, Anime und Filmen ist gerade nichts angekündigt.") + "</p>")
       + '<h2>Läuft gerade</h2><div class="chips">' + [["-1", "Gestern"], ["0", "Heute"], ["1", "Morgen"]].map(function (d) { return chip(d[1], String(view.day || 0) === d[0], "day", d[0]); }).join("") + "</div>"
-      + (air.wait ? '<p class="quiet">Wird geladen</p>' : air.error ? '<p class="quiet">Die Sendungen' + again : airList("Anime") + airList("Serie") || '<p class="quiet">An diesem Tag läuft nichts Bekanntes.</p>')
-      + "<h2>Kinofilme</h2>" + (films.wait ? '<p class="quiet">Wird geladen</p>' : films.error ? '<p class="quiet">Die Filme' + again
+      + (air.wait ? '<p class="quiet">Wird geladen…</p>' : air.error ? '<p class="quiet">Die Sendungen' + again : airList("Anime") + airList("Serie") || '<p class="quiet">An diesem Tag läuft nichts Bekanntes.</p>')
+      + "<h2>Kinofilme</h2>" + (films.wait ? '<p class="quiet">Wird geladen…</p>' : films.error ? '<p class="quiet">Die Filme' + again
         : filmList("Neu im Kino", films.list.filter(function (f) { return f.date <= today; }).reverse().slice(0, 12)) + filmList("Demnächst", films.list.filter(function (f) { return f.date > today; }).slice(0, 14)))
       + '<p class="quiet source">Folgen und Sendungen: <a href="https://www.tvmaze.com" target="_blank" rel="noopener">TVmaze</a>, Lizenz <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Filmstarts: Wikidata, einzelne können fehlen oder sich verschieben.</p>';
   }
@@ -537,19 +551,40 @@
       + '<label class="plain file">Sicherungsdatei laden<input type="file" id="file" accept=".json,.txt,application/json,text/plain"></label>'
       + '<details><summary>Sicherung als Text</summary><p>Falls Dateien auf deinem Gerät nicht gehen: Kopiere den Text in eine Notiz. Zum Laden fügst du ihn hier wieder ein.</p><form data-form="text"><textarea name="raw" rows="6" aria-label="Sicherung als Text">'
       + '</textarea><button type="button" class="plain" data-do="fill">Meine Titel als Text zeigen</button><button class="plain">Text laden</button></form></details>'
+      + (window.setLook ? '<h2>Aussehen</h2><div class="chips looks">' + [["", "Wie das Gerät"], ["light", "Hell"], ["dark", "Dunkel"]].map(function (l) { return chip(l[1], setLook() === l[0], "look-as", l[0]); }).join("") + "</div>" : "")
       + '<h2>Woher die Daten kommen</h2><p>' + (demo ? demo.sources + " Diese private Fassung bringt " + demo.hits.length + " Titel fest mit und fragt beim Suchen niemanden." : SOURCES + "</p><p>Beim Suchen geht nur dein Suchwort dorthin. Deine Liste bleibt auf dem Gerät.") + "</p>" + (demo ? "" : '<h2>Version ' + esc(VERSION.nr) + "</h2><p>Neu: " + VERSION.neu.map(esc).join(". ") + '.</p><button type="button" class="plain" data-do="look">Nach neuer Version suchen</button>') + "</div>";
   }
 
   // ---------- Ablauf ----------
-  var trail = [];
+  var trail = [], places = {}; // besuchte Seiten und wie weit dort gescrollt war
+  function name(p) {
+    var part = p.split("/"), o = part[0] === "t" ? Store.get(part[1]) : part[0] === "p" ? findPerson(part[1]) : null;
+    return o ? o.title || o.name : part[0] === "k" ? MANY[part[1]] : { alle: "Alle Medien", neu: "Titel hinzufügen", personen: "Personen", neues: "Neues", heute: "Was heute?", jahr: "Jahresrückblick", mehr: "Einstellungen" }[p];
+  }
+  // Nach dem Neuzeichnen steht der Fokus wieder auf demselben Knopf, wichtig für VoiceOver und Tastatur.
+  function focused() {
+    var a = document.activeElement;
+    if (!a || !$main.contains(a) || !a.getAttribute("data-do")) return function () {};
+    var want = ["data-do", "data-id", "data-v", "aria-label"].map(function (n) { return a.getAttribute(n); });
+    return function () {
+      var all = [].slice.call($main.querySelectorAll("[data-do]")), best = null, most = 0;
+      all.forEach(function (b) {
+        var same = ["data-do", "data-id", "data-v", "aria-label"].map(function (n) { return b.getAttribute(n); });
+        if (same[0] !== want[0] || same[1] !== want[1]) return;
+        var points = 1 + (same[2] === want[2] ? 2 : 0) + (same[3] === want[3] ? 1 : 0);
+        if (points > most) { most = points; best = b; }
+      });
+      if (best && most > 1) best.focus({ preventScroll: true });
+    };
+  }
   function path() {
     try {
       var h = decodeURIComponent(location.hash.slice(1));
       return h === "start" ? "" : h.replace(/^([ktp])-/, "$1/");
     } catch (e) { return ""; }
   }
-  function draw(keep) {
-    var p = path(), y = window.pageYOffset, part = [p.split("/")[0], p.split("/").slice(1).join("/")];
+  function draw(keep, to) {
+    var p = path(), y = window.pageYOffset, refocus = keep ? focused() : null, part = [p.split("/")[0], p.split("/").slice(1).join("/")];
     drawNav(p);
     $main.className = part[0];
     if (p === "neu") { $main.innerHTML = pageAdd(); search(); }
@@ -565,7 +600,10 @@
     else $main.innerHTML = pageStart();
     drawUpdate();
     if (view.find) drawFound();
-    window.scrollTo(0, keep ? y : 0);
+    var title = name(p);
+    document.title = title ? title + " – Media Manager" : "Media Manager";
+    if (refocus) refocus();
+    window.scrollTo(0, keep ? y : to || 0);
   }
 
   // ---------- Neue Versionen ----------
@@ -637,7 +675,16 @@
       location.hash = link("k/" + o.kind);
       toast(o.title + " ist gelöscht.", "Rückgängig", function () { Store.restore(o); draw(true); });
     },
-    back: function () { trail.pop(); location.hash = link(trail.pop() || ""); },
+    back: function () { location.hash = link(trail[trail.length - 2] || ""); },
+    later: function () {
+      try { localStorage.setItem("media-manager-later", Date.now() + 1209600000); } catch (e) { /* nicht schlimm */ }
+      draw(true);
+    },
+    "look-as": function (b, id, v) {
+      try { if (v) localStorage.setItem("media-manager-look", v); else localStorage.removeItem("media-manager-look"); } catch (e) { return full(); }
+      setLook();
+      draw(true);
+    },
     kind: function (b, id, v) { view.kind = v; draw(); },
     again: function () { search(); },
     keep: function (b, id) {
@@ -720,6 +767,8 @@
 
   document.addEventListener("click", function (e) {
     var b = e.target.closest ? e.target.closest("[data-do]") : null;
+    var here = e.target.closest ? e.target.closest("nav a[aria-current]") : null;
+    if (here && here.getAttribute("href") === location.hash) window.scrollTo(0, 0); // noch einmal auf denselben Bereich tippen: nach oben
     if (b && !b.disabled) actions[b.getAttribute("data-do")](b, b.getAttribute("data-id"), b.getAttribute("data-v"));
   });
   document.addEventListener("input", function (e) {
@@ -734,6 +783,8 @@
       timer = setTimeout(search, 500);
     } else if (t.getAttribute("data-type") === "note") { if (!Store.update(t.getAttribute("data-id"), { note: t.value })) full(); }
   });
+  // „Suchen“ auf der Tastatur blendet sie aus, damit man die Treffer sieht.
+  document.addEventListener("keydown", function (e) { if ((e.key === "Enter" || e.keyCode === 13) && e.target.type === "search") e.target.blur(); });
   document.addEventListener("change", function (e) {
     var t = e.target, what = t.getAttribute("data-change"), id = t.getAttribute("data-id");
     if (what === "genre") { view.genre[t.getAttribute("data-key")] = t.value; draw(true); }
@@ -779,7 +830,17 @@
       img.src = src;
     }, attempt * (2000 + Math.random() * 6000));
   }
-  window.addEventListener("hashchange", function () { trail.push(path()); view.find = ""; document.body.classList.remove("finding"); draw(); $main.focus({ preventScroll: true }); });
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  window.addEventListener("hashchange", function () {
+    var p = path(), last = trail[trail.length - 1], back = trail[trail.length - 2] === p;
+    if (p === last) return;
+    places[last] = window.pageYOffset;
+    if (back) trail.pop(); else trail.push(p);
+    view.find = "";
+    document.body.classList.remove("finding");
+    $main.focus({ preventScroll: true });
+    draw(false, back ? places[p] : 0); // beim Zurückgehen wieder an dieselbe Stelle
+  });
   window.addEventListener("storage", function () { Store.reload(); draw(true); });
   if (!demo && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(function () {});
   // Apps auf dem Home-Bildschirm bleiben oft tagelang offen, deshalb auch beim Zurückkehren nachsehen.

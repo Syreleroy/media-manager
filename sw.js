@@ -1,5 +1,5 @@
 // Hält die App selbst offline bereit. Bei Verbindung wird immer die neueste Fassung geladen.
-var CACHE = "media-manager-3";
+var CACHE = "media-manager-4";
 var FILES = ["./", "index.html", "app.css", "version.js", "icons.js", "beliebt.js", "sources.js", "store.js", "app.js", "manifest.webmanifest",
   "icon-180.png", "icon-192.png", "icon-512.png", "fonts/inter-latin-wght-normal.woff2", "fonts/inter-latin-ext-wght-normal.woff2"];
 

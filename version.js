@@ -1,1 +1,1 @@
-var VERSION = {"nr": "1.5", "neu": ["Herz für Favoriten", "Personen mit Bild suchen und speichern", "Kapitelzahl bei Manga", "Neues: neue Folgen, Kinostarts und was gerade läuft"]};
+var VERSION = {"nr": "1.6", "neu": ["Dunkles Aussehen, wie dein Gerät oder selbst gewählt", "Zurück bringt dich an dieselbe Stelle der Liste", "Knöpfe antworten sofort beim Tippen", "Erinnerung an die Sicherung"]};
