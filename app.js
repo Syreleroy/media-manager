@@ -9,7 +9,7 @@
   function out(url, name) { return '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + name + "</a>"; }
   function sources() {
     return T("Serien und Anime von {0}, Lizenz {1}.", out("https://www.tvmaze.com", "TVmaze"), BYSA) + " " + T("Manga von {0} und den dort genannten Seiten AniList, Anime-Planet, Kitsu, MangaUpdates, MyAnimeList und Shikimori.", out("https://mangabaka.org", "MangaBaka")) + " "
-      + T("Filme, Podcasts, Spiele und Personen von {0}, Fotos von Wikimedia Commons.", out("https://www.wikidata.org", "Wikidata")) + " " + T("Bücher mit Cover von {0}.", out("https://openlibrary.org", "Open Library")) + " "
+      + T("Filme, Podcasts, Spiele und Personen von {0}, Fotos von Wikimedia Commons.", out("https://www.wikidata.org", "Wikidata")) + " " + T("Bücher mit Cover von {0}.", out("https://openlibrary.org", "Open Library")) + " " + T("Podcasts mit Bild von {0}.", out("https://fyyd.de", "fyyd")) + " "
       + T("Beschreibungen von {0}, Lizenz {1}.", out("https://" + LANG + ".wikipedia.org", "Wikipedia"), BYSA) + " " + T("Bewertungen von IMDb, Rotten Tomatoes und Metacritic stehen so in Wikidata und können älter sein.") + " "
       + T("Wikidata hat keine Cover. Bei Filmen, Podcasts und Spielen erscheint der Schriftzug von Wikimedia Commons, wenn es einen gibt. Unter „Angaben ändern“ kannst du ein eigenes Bild hinzufügen.");
   }
@@ -35,7 +35,7 @@
     var logo = !o.cover && o.logo && !demo; // ohne Cover hilft der Schriftzug des Titels
     if (logo) return '<div data-cover-of="' + esc(o.id || "") + '" data-size="' + (cls || "") + '" class="cover logo ' + (cls || "") + '" style="background-color:' + COLORS[n % COLORS.length] + '"><b aria-hidden="true">' + esc(o.title) + "</b>" + icon(o.kind)
       + '<img loading="lazy" src="https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(o.logo) + '?width=330" alt=""></div>';
-    return '<div data-cover-of="' + esc(o.id || "") + '" data-size="' + (cls || "") + '" class="cover ' + (cls || "") + '" style="background-color:' + COLORS[n % COLORS.length] + '"><b aria-hidden="true">' + esc(o.title) + "</b>" + icon(o.kind)
+    return '<div data-cover-of="' + esc(o.id || "") + '" data-size="' + (cls || "") + '" class="cover ' + (o.kind === "Podcast" && o.cover ? "square " : "") + (cls || "") + '" style="background-color:' + COLORS[n % COLORS.length] + '"><b aria-hidden="true">' + esc(o.title) + "</b>" + icon(o.kind)
       + (o.cover ? "<img " + (demo ? 'data-cover="' : 'loading="lazy" referrerpolicy="' + (o.cover.indexOf("mangabaka") > 0 ? "strict-origin-when-cross-origin" : "no-referrer") + '" src="') + esc(o.cover) + '" alt="">' : "") + "</div>";
   }
   function bar(o) {
@@ -261,7 +261,7 @@
             var name = T("Folge {0}", e.number || n + 1), when = e.date ? (late ? T("ab {0}", dateText(e.date)) : dateText(e.date)) : T("noch ohne Termin");
             return '<li><div class="episode"><button type="button" class="about" aria-expanded="' + more + '" data-do="episode" data-id="' + o.id + '" data-v="' + nr + '"><span>' + name + ", " + when + "</span><strong>" + esc(e.title || name) + "</strong></button>"
               + (can ? '<button type="button" class="round' + (done ? " on" : "") + '" aria-pressed="' + done + '" aria-label="' + T("{0} gesehen", name) + '" data-do="seen" data-id="' + o.id + '" data-v="' + (o.now === nr ? nr - 1 : nr) + '">' + icon("check") + "</button>" : "") + "</div>"
-              + (more ? '<div class="plot">' + (e.image ? '<div class="shot"><img referrerpolicy="no-referrer" src="' + esc(e.image) + '" alt=""></div>' : "") + (e.text ? '<p lang="en">' + esc(e.text) + '</p>' + (LANG === "en" ? "" : translate(e.text))
+              + (more ? '<div class="plot">' + (e.image ? '<div class="shot"><img referrerpolicy="no-referrer" src="' + esc(e.image) + '" alt=""></div>' : "") + (e.text ? '<p lang="en">' + esc(e.text) + '</p>' + (LANG === "en" ? "" : translate(e.text, o.title))
                 : '<p class="quiet">' + T("Zu dieser Folge gibt es noch keinen Text.") + '</p>') + "</div>" : "") + "</li>";
           }).join("") + "</ol>" : "") + "</section>";
     }).join("") + '</div><p class="quiet source">' + T("Folgen: {0}, Lizenz {1}", out(got.link, "TVmaze"), BYSA) + "</p>";
@@ -354,22 +354,64 @@
   function scoreText(v) { // gespeichert wird "8,8 von 10"
     return LANG === "de" ? v : (LANG === "en" ? v.replace(",", ".") : v).replace(" von ", "/");
   }
-  function translate(text) { return '<a class="more" target="_blank" rel="noopener noreferrer" href="https://translate.google.com/?sl=en&amp;tl=' + LANG + '&amp;op=translate&amp;text=' + encodeURIComponent(text) + '">' + T("Auf Deutsch übersetzen") + "</a>"; }
+  function translateLink(text) { return '<a class="more" target="_blank" rel="noopener noreferrer" href="https://translate.google.com/?sl=en&amp;tl=' + LANG + '&amp;op=translate&amp;text=' + encodeURIComponent(text) + '">' + T("Auf Deutsch übersetzen") + "</a>"; }
+  // Steht immer direkt hinter dem Absatz mit dem englischen Text.
+  function translate(text, name) {
+    if (!window.Translate || !Translate.able) return translateLink(text);
+    return '<div class="trans" data-name="' + esc(name) + '"><button type="button" class="more" data-do="translate">' + T("Auf Deutsch übersetzen") + "</button>"
+      + (Translate.installed() ? "" : '<p class="quiet">' + T("Beim ersten Mal lädt die App dafür einmal {0} MB. Danach geht es auch ohne Internet, und der Text bleibt auf deinem Gerät.", Translate.size) + "</p>") + "</div>";
+  }
+  function translated(box, text) { // zeigt die Übersetzung an Stelle des Originals
+    var p = box.previousElementSibling;
+    box.english = box.english || p.textContent;
+    p.textContent = text;
+    p.setAttribute("lang", LANG);
+    box.innerHTML = '<p class="quiet">' + T("Auf deinem Gerät übersetzt, kann Fehler enthalten.") + '</p><button type="button" class="more" data-do="original">' + T("Original zeigen") + "</button>";
+  }
+  function runTranslation(box, byHand) {
+    var p = box.previousElementSibling, text = box.english || p.textContent;
+    if (Translate.known(text)) return translated(box, Translate.known(text));
+    if (byHand) {
+      box.innerHTML = '<p class="quiet" role="status">' + (Translate.installed() ? T("Wird übersetzt…") : T("Übersetzer wird geladen… {0} %", 0)) + '</p>';
+      Translate.onPart(function (n) {
+        var note = box.querySelector("[role=status]");
+        if (note) note.textContent = n < 1 ? T("Übersetzer wird geladen… {0} %", Math.floor(n * 100)) : T("Wird übersetzt…");
+      });
+    }
+    Translate.run(text, box.getAttribute("data-name")).then(function (t) {
+      if (!document.body.contains(box)) return;
+      translated(box, t);
+      if (byHand) { say(T("Übersetzt")); box.querySelector("button").focus({ preventScroll: true }); }
+    }, function () {
+      if (byHand && document.body.contains(box)) box.innerHTML = '<p class="quiet">' + T("Der Übersetzer lässt sich gerade nicht starten.") + "</p>" + translateLink(text);
+    });
+  }
+  // Ist der Übersetzer schon auf dem Gerät, übersetzt die App englische Texte von selbst.
+  if (window.Translate && Translate.able && window.MutationObserver) new MutationObserver(function () {
+    if (!Translate.installed()) return;
+    [].forEach.call($main.querySelectorAll('.trans [data-do="translate"]'), function (b) {
+      var box = b.parentNode;
+      if (box.busy || box.keep) return;
+      box.busy = true;
+      runTranslation(box);
+    });
+  }).observe($main, { childList: true, subtree: true });
   function infoBox(o) {
     var story = o.about || o.text, english = LANG !== "en" && (/^https:\/\/en\./.test(o.about && o.aboutLink) || !o.about && (story.match(/\b(the|and|of|his|her|with|is)\b/gi) || []).length > 3);
     return (o.scores.length ? '<h2 class="sub">' + T("Bewertungen anderer") + '</h2><ul class="scores">' + o.scores.map(function (s) {
         return "<li><span>" + esc(s.by) + "</span><strong>" + esc(scoreText(s.value)) + "</strong>" + (s.at ? "<small>" + esc(s.at.indexOf("Stand ") ? T(s.at) : T("Stand {0}", s.at.slice(6))) + "</small>" : "") + "</li>";
       }).join("") + "</ul>" : "")
-      + (story ? '<h2 class="sub">' + T("Worum es geht") + '</h2><p class="story"' + (english ? ' lang="en"' : "") + ">" + esc(story) + "</p>" + (english ? translate(story) : "") : "")
+      + (story ? '<h2 class="sub">' + T("Worum es geht") + '</h2><p class="story"' + (english ? ' lang="en"' : "") + ">" + esc(story) + "</p>" + (english ? translate(story, o.title) : "") : "")
       + (!o.cover && o.logo ? '<p class="quiet source">' + T("Schriftzug: {0}", out("https://commons.wikimedia.org/wiki/File:" + encodeURIComponent(o.logo), "Wikimedia Commons")) + "</p>" : "")
       + (o.about ? '<p class="quiet source">' + T("Text: {0}, Lizenz {1}", out(o.aboutLink, "Wikipedia"), BYSA) + "</p>" : "");
   }
   // Beim Öffnen eines Titels nachladen, danach reicht einmal im Monat. Ohne Netz bleibt alles, wie es ist.
-  var asking = {}, LOGOS = 1798403400000, PLOTS = 1798499567131; // was vor 1.3 und vor 1.18 geladen wurde, kennt noch keine Schriftzüge und keine Handlung
+  var asking = {}, LOGOS = 1798403400000, PLOTS = 1798504459554; // was vor 1.3 und vor 1.19 geladen wurde, kennt noch keine Schriftzüge, keine Handlung und keine Bilder von Podcasts
   function loadInfo(id) {
     var o = Store.get(id);
     if (demo || !o || asking[id] || (o.lang || "de") === LANG && Date.now() - o.checked < 2592000000 && o.checked > PLOTS) return;
     asking[id] = true;
+    var bare = !o.cover;
     Sources.info(o).then(function (r) {
       asking[id] = !r.complete; // nach einem Fehler erst beim nächsten Start der App noch einmal fragen
       // Nach einem Wechsel der Sprache keinen Text in der alten stehen lassen.
@@ -378,12 +420,12 @@
       Store.setInfo(id, r.found, r.complete);
       var box = document.getElementById("info");
       if (box && path() === "t/" + id) box.innerHTML = infoBox(Store.get(id) || o);
-      if (!o.cover && r.found.logo) [].forEach.call(document.querySelectorAll('[data-cover-of="' + id + '"]'), function (c) { c.outerHTML = cover(Store.get(id) || o, c.getAttribute("data-size")); });
+      if (bare && (r.found.logo || r.found.cover)) [].forEach.call(document.querySelectorAll('[data-cover-of="' + id + '"]'), function (c) { c.outerHTML = cover(Store.get(id) || o, c.getAttribute("data-size")); });
     });
   }
   // Titel ohne Bild nach und nach ergänzen, langsam, damit Wikidata nicht bremst.
   function fillLogos() {
-    var next = Store.all().filter(function (o) { return o.src && !o.cover && !o.logo && !asking[o.id] && o.checked < LOGOS; })[0];
+    var next = Store.all().filter(function (o) { return o.src && !o.cover && !asking[o.id] && (o.kind === "Podcast" ? o.checked < PLOTS : !o.logo && o.checked < LOGOS); })[0];
     if (!next || demo) return;
     loadInfo(next.id);
     setTimeout(fillLogos, 6000);
@@ -427,9 +469,9 @@
     if (q.length === 1) return;
     kinds.forEach(function (k) {
       var key = k + "|" + q.toLowerCase();
-      if (view.hits[key] && !view.hits[key].error) return;
-      view.hits[key] = { wait: true };
-      Sources.search[k](q).then(function (r) { view.hits[key] = { list: r.filter(function (h) { return h.title; }) }; }, function () { view.hits[key] = { error: true }; })
+      if (view.hits[key] && !view.hits[key].error && !view.hits[key].part) return;
+      view.hits[key] = { wait: true, list: q && window.KATALOG && KATALOG[k] ? Sources.near(k, q) : [] };
+      Sources.search[k](q).then(function (r) { view.hits[key] = { part: r.part, list: r.filter(function (h) { return h.title; }) }; }, function () { view.hits[key] = { error: true }; })
         .then(function () { if (mine === turn) drawHits(); });
     });
     drawHits();
@@ -441,7 +483,8 @@
     var parts = (view.kind ? [view.kind] : KINDS).filter(function (k) { return Sources.search[k]; }).map(function (k) {
       var r = view.hits[k + "|" + q.toLowerCase()] || { wait: true }, head = "<h2>" + (q ? T(MANY[k]) : T("Beliebt: {0}", T(MANY[k]))) + "</h2>";
       if (r.wait) { // Bekannte Titel liegen in der App, die übrigen kommen gleich dazu
-        var near = q.length > 1 ? list(k).filter(function (h) { return (" " + fold(h.title)).indexOf(" " + fold(q)) >= 0; }).slice(0, 4) : [];
+        var near = q.length > 1 ? list(k).filter(function (h) { return (" " + fold(h.title)).indexOf(" " + fold(q)) >= 0; }) : [];
+        near = (r.list && r.list.length ? r.list : near).slice(0, view.kind ? 12 : 4);
         return head + (near.length ? '<div class="hits">' + near.map(hit).join("") + "</div>" : "") + ghosts(view.kind ? 6 : near.length ? 1 : 2);
       }
       if (r.error) return head + '<p class="quiet">' + T("{0} lassen sich gerade nicht laden.", T(MANY[k])) + ' <button type="button" class="more" data-do="again">' + T("Noch einmal versuchen") + '</button></p>';
@@ -751,6 +794,7 @@
       + (demo ? "" : "<h2>" + T("Sprache") + "</h2>" + languages()) + (window.setLook ? "<h2>" + T("Anzeige") + "</h2>" + looks("look", "Aussehen", [["", "Wie das Gerät"], ["light", "Hell"], ["dark", "Dunkel"]])
         + looks("text", "Schriftgröße", [["", ios ? "Wie das Gerät" : "Normal"], ["1.25", "Groß"], ["1.5", "Sehr groß"]]) + looks("contrast", "Kontrast", [["", "Wie das Gerät"], ["more", "Stark"]])
         + '<p class="quiet">' + T("„Bewegung reduzieren“ und VoiceOver übernimmt die App von selbst aus den Einstellungen deines Geräts.") + '</p>' : "")
+      + (window.Translate && Translate.able && Translate.installed() ? "<h2>" + T("Übersetzer") + "</h2><p>" + T("Englische Beschreibungen übersetzt die App auf deinem Gerät, mit {0}. Das belegt {1} MB.", out("https://github.com/mozilla/translations", "Firefox Translations"), Translate.size) + '</p><button type="button" class="plain" data-do="no-translate">' + T("Übersetzer entfernen") + "</button>" : "")
       + '<h2>' + T("Woher die Daten kommen") + '</h2><p>' + (demo ? demo.sources + " Diese private Fassung bringt " + demo.hits.length + " Titel fest mit und fragt beim Suchen niemanden." : sources() + "</p><p>" + T("Beim Suchen geht nur dein Suchwort dorthin. Deine Liste bleibt auf dem Gerät.") + "") + "</p>" + (demo ? "" : '<h2>' + T("Version {0}", esc(VERSION.nr)) + "</h2><p>" + T("Neu: {0}.", newsOf(VERSION)) + '</p><button type="button" class="plain" data-do="look">' + T("Nach neuer Version suchen") + '</button>') + "</div>";
   }
 
@@ -975,6 +1019,16 @@
       location.hash = link("k/" + o.kind);
       toast(T("{0} ist gelöscht.", o.title), T("Rückgängig"), function () { Store.restore(o); draw(true); });
     },
+    translate: function (b) { b.parentNode.keep = false; runTranslation(b.parentNode, true); },
+    original: function (b) {
+      var box = b.parentNode, p = box.previousElementSibling;
+      box.keep = true;
+      p.textContent = box.english;
+      p.setAttribute("lang", "en");
+      box.innerHTML = '<button type="button" class="more" data-do="translate">' + T("Auf Deutsch übersetzen") + "</button>";
+      box.querySelector("button").focus({ preventScroll: true });
+    },
+    "no-translate": function () { Translate.remove().then(function () { draw(true); toast(T("Der Übersetzer ist entfernt.")); }); },
     back: function () { location.hash = link(trail[trail.length - 2] || ""); },
     later: function () {
       try { localStorage.setItem("media-manager-later", Date.now() + 1209600000); } catch (e) { /* nicht schlimm */ }

@@ -1,0 +1,4 @@
+bergamot.js, bergamot.wasm: @browsermt/bergamot-translator 0.4.9, https://github.com/browsermt/bergamot-translator
+modell.bin, liste.bin, woerter.bin: Mozilla Firefox Translations, https://github.com/mozilla/translations
+Beides steht unter der Mozilla Public License 2.0: https://www.mozilla.org/MPL/2.0/
+Die Dateien sind unverändert, nur umbenannt.

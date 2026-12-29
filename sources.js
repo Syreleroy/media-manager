@@ -221,9 +221,80 @@ var Sources = (function () {
     });
   }
 
+  // Bekannte Titel aus katalog.js: sofort da und auch, wenn Wikidata überlastet ist.
+  var books = {};
+  function fold(t) { return String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss").replace(/ı/g, "i"); }
+  var ROMAN = { ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9 };
+  function key(t) {
+    return " " + fold(t).replace(/['\u2019\u2018`´]/g, "").replace(/&/g, " und ").replace(/ and /g, " und ").replace(/[^0-9a-z\u00df-\uffff]+/g, " ").trim()
+      .split(" ").map(function (w) { return ROMAN[w] || w; }).join(" ") + " ";
+  }
+  function short(k) { // "gta 5" findet Grand Theft Auto V
+    var w = k.trim().split(" "), out = "";
+    [3, 4].forEach(function (n) { if (w.length >= n) out += "| " + w.slice(0, n).map(function (x) { return x.charAt(0); }).join("") + " " + w.slice(n).join(" ") + " "; });
+    return out;
+  }
+  function near(kind, q) {
+    if (!books[kind]) books[kind] = ((window.KATALOG && KATALOG[kind]) || "").split("\n").filter(Boolean).map(function (l) {
+      var p = l.split("|");
+      return { id: p[0], de: p[1], year: p[2] || "", en: p[3] || p[1], logo: p[4] || "", key: key(p[1]) + (p[3] ? "|" + key(p[3]) : ""), nick: short(key(p[3] || p[1])) };
+    });
+    var want = key(q), parts = want.trim().split(" ");
+    if (parts[0].length < 2 && parts.length < 2) return [];
+    return books[kind].map(function (b, n) {
+      if (!parts.every(function (p) { return b.key.indexOf(" " + p) >= 0; }) && b.nick.indexOf("|" + want.slice(0, -1)) < 0) return null;
+      return { at: (b.key.split("|").indexOf(want) >= 0 ? 0 : b.key.indexOf(want.slice(0, -1)) === 0 ? 1 : 2) * 1e6 + n, b: b };
+    }).filter(Boolean).sort(function (a, b) { return a.at - b.at; }).slice(0, 40).map(function (x) {
+      return { src: "wd:Q" + x.b.id, kind: kind, title: LANG === "de" ? x.b.de : x.b.en, year: x.b.year, cover: "", logo: x.b.logo, link: "https://www.wikidata.org/wiki/Q" + x.b.id, text: "" };
+    });
+  }
+  function known(kind) { // erst der Katalog, dahinter alles Weitere aus Wikidata
+    var load = wikidata(kind);
+    return function (q) {
+      var here = near(kind, q), have = {};
+      here.forEach(function (h) { have[h.src] = h; });
+      return load(q).then(function (more) {
+        more.forEach(function (h) { if (have[h.src]) have[h.src].text = h.text; });
+        return here.concat(more.filter(function (h) { return !have[h.src]; }));
+      }, function (e) { if (!here.length) throw e; here.part = true; return here; });
+    };
+  }
+
+  // fyyd.de, ein offenes Verzeichnis für Podcasts. Das Bild kommt aus dem Feed des Podcasts, so wie in jeder Podcast-App.
+  function fyyd(q) {
+    return getJson("https://api.fyyd.de/0.2/search/podcast?count=30&title=" + encodeURIComponent(q)).then(function (d) {
+      return list(d.data).filter(function (p) { return p.title; }).map(function (p) {
+        return { src: "fy:" + p.id, kind: "Podcast", title: plain(p.title), year: "", cover: /^https:/.test(p.imgURL || "") ? p.imgURL : "", link: p.url_fyyd || "https://fyyd.de", by: plain(p.author), text: brief(plain(p.description || p.subtitle)) };
+      });
+    });
+  }
+  function podcasts(q) {
+    var words = key(q).trim().split(" ");
+    return Promise.all([known("Podcast")(q).catch(function () { return null; }), fyyd(q).catch(function () { return null; })]).then(function (r) {
+      if (!r[0] && !r[1]) throw new Error("Podcasts nicht erreichbar");
+      var out = list(r[0]), more = list(r[1]), used = {};
+      out = out.map(function (h) {
+        var twin = more.filter(function (p) { return key(p.title) === key(h.title); })[0];
+        if (!twin) return h;
+        used[twin.src] = true;
+        return Object.assign({}, h, { cover: twin.cover, by: twin.by, text: twin.text });
+      });
+      more.forEach(function (p) { // fyyd findet auch Wortteile, "lanz" in "Pflanzen"
+        if (!used[p.src] && words.every(function (w) { return key(p.title).indexOf(" " + w) >= 0; })) out.push(p);
+      });
+      out.sort(function (a, b) { return (key(b.title) === key(q)) - (key(a.title) === key(q)); });
+      out.part = !r[0] || !r[1] || r[0].part;
+      return out;
+    });
+  }
+  function podcastArt(item) { // Bild für einen gespeicherten Podcast, nur bei genau gleichem Namen
+    if (item.kind !== "Podcast" || item.cover) return Promise.resolve({});
+    return fyyd(item.title).then(function (l) { return l.filter(function (p) { return key(p.title) === key(item.title); })[0] || {}; });
+  }
+
   var find = {
-    Film: wikidata("Film"), Serie: tvmaze("Serie"), Anime: tvmaze("Anime"), Manga: mangas,
-    Buch: function (q) { return openLibrary(q, 15); }, Podcast: wikidata("Podcast"), Spiel: wikidata("Spiel")
+    Film: known("Film"), Serie: tvmaze("Serie"), Anime: tvmaze("Anime"), Manga: mangas,
+    Buch: function (q) { return openLibrary(q, 15); }, Podcast: podcasts, Spiel: known("Spiel")
   };
   // Ohne Suchwort kommt eine feste Auswahl aus beliebt.js, ganz ohne Anfrage. Für Podcasts gibt es keine.
   var search = {};
@@ -249,6 +320,10 @@ var Sources = (function () {
       });
     } else if (hit.src.indexOf("wd:") === 0) {
       load = wikiDetails(hit).then(function (h) {
+        if (h.kind === "Podcast") {
+          h.by = h.by || hit.by || "";
+          return podcastArt(h).then(function (p) { return p.cover ? Object.assign({}, h, { cover: p.cover, by: h.by || p.by, text: p.text }) : h; }, function () { return h; });
+        }
         return h.kind === "Manga" ? mangaCover(h).catch(function () { return h; }) : h;
       });
     } else return Promise.resolve(hit);
@@ -318,7 +393,7 @@ var Sources = (function () {
     });
   }
   // Ohne Verweis von Wikidata über den Namen. Damit es nicht der falsche Artikel wird, müssen Art und Jahr oder Urheber passen.
-  function byName(item) {
+  function byTitleOf(item) {
     var year = String(item.year).slice(0, 4), who = String(item.by || "").split(",")[0].trim().split(" ").pop().toLowerCase();
     function check(t) { return SORT[item.kind].test(t) && !/kann stehen für|bezeichnet:|steht für:|may refer to/.test(t.slice(0, 300)) && (year && t.indexOf(year) >= 0 || who.length > 2 && t.toLowerCase().indexOf(who) >= 0); }
     if (!year && !who) return Promise.resolve({});
@@ -332,7 +407,7 @@ var Sources = (function () {
     }).catch(function () { return { broken: true }; }).then(function (e) { // Wikidata überlastet: der Artikel lässt sich trotzdem über den Namen finden
       var links = e.sitelinks || {}, own = links[LANG + "wiki"], en = links.enwiki, out = { scores: critics(e.claims), logo: logo(e.claims) };
       if (e.broken) out.partly = true;
-      return (own ? article(own.title, LANG) : byName(item)).then(function (a) {
+      return (own ? article(own.title, LANG) : byTitleOf(item)).then(function (a) {
         return a.about || !en || LANG === "en" ? a : article(en.title, "en");
       }).then(function (a) {
         if (a.about) { out.about = a.about; out.aboutLink = a.aboutLink; }
@@ -357,11 +432,13 @@ var Sources = (function () {
   function info(item) {
     var broken = 0;
     function soft(p, empty) { return p.catch(function () { broken++; return empty; }); }
-    return Promise.all([soft(fromWiki(item), {}), soft(ownScore(item), []), blurb(item)]).then(function (r) {
+    return Promise.all([soft(fromWiki(item), {}), soft(ownScore(item), []), blurb(item), soft(podcastArt(item), {})]).then(function (r) {
       var out = {}, scores = list(r[0].scores).concat(r[1]);
       if (r[0].about) { out.about = r[0].about; out.aboutLink = r[0].aboutLink; }
       if (scores.length) out.scores = scores;
       if (r[2]) out.text = r[2];
+      if (r[3].cover) out.cover = r[3].cover;
+      if (r[3].text && (item.text || "").length < 80) out.text = r[3].text;
       if (r[0].logo) out.logo = r[0].logo;
       return { found: out, complete: !broken && !r[0].partly };
     });
@@ -597,5 +674,5 @@ var Sources = (function () {
     });
   }
 
-  return { search: search, details: details, info: info, cast: cast, episodes: episodes, manga: manga, animes: animes, people: people, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
+  return { search: search, near: near, details: details, info: info, cast: cast, episodes: episodes, manga: manga, animes: animes, people: people, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
 })();

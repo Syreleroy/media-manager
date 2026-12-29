@@ -1,7 +1,7 @@
-var VERSION = {"nr": "1.18", "neu": ["Bei allen Medien steht jetzt kurz, worum es geht"], "in": {
-  "en": ["Every title now says briefly what it is about"],
-  "fr": ["Chaque titre dit maintenant en bref de quoi il parle"],
-  "es": ["Cada título cuenta ahora en breve de qué trata"],
-  "it": ["Ogni titolo ora spiega in breve di cosa parla"],
-  "tr": ["Artık her yapımda kısaca konusu yazıyor"]
+var VERSION = {"nr": "1.20", "neu": ["Eigener Übersetzer: Englische Beschreibungen übersetzt die App jetzt selbst, direkt auf deinem Gerät"], "in": {
+  "en": ["Built-in translator for English descriptions, right on your device"],
+  "fr": ["Traducteur intégré : l’app traduit elle-même les descriptions anglaises, sur ton appareil"],
+  "es": ["Traductor propio: la app traduce las descripciones en inglés en tu dispositivo"],
+  "it": ["Traduttore integrato: l’app traduce le descrizioni inglesi sul tuo dispositivo"],
+  "tr": ["Yerleşik çevirmen: uygulama İngilizce açıklamaları doğrudan cihazında çevirir"]
 }};
