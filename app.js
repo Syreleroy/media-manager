@@ -28,13 +28,14 @@
   // Seiten heißen #alle, #k-Film oder #t-<Kennung>.
   function link(to) { return "#" + (to ? to.split("/").map(encodeURIComponent).join("-") : "start"); }
   var Own = window.Pictures && !demo ? Pictures : null; // eigene Bilder gehen vor
+  function logoUrl(name) { return "https://commons.wikimedia.org/wiki/Special:FilePath/" + encodeURIComponent(name) + "?width=330"; }
   function cover(o, cls) {
     var n = 0, own = Own ? Own.get(o.id) : "";
     if (own) return '<div data-cover-of="' + esc(o.id) + '" data-size="' + (cls || "") + '" class="cover ' + (cls || "") + '"><img src="' + own + '" alt=""></div>';
     for (var i = 0; i < o.title.length; i++) n = (n * 31 + o.title.charCodeAt(i)) % 9973;
     var logo = !o.cover && o.logo && !demo; // ohne Cover hilft der Schriftzug des Titels
     if (logo) return '<div data-cover-of="' + esc(o.id || "") + '" data-size="' + (cls || "") + '" class="cover logo ' + (cls || "") + '" style="background-color:' + COLORS[n % COLORS.length] + '"><b aria-hidden="true">' + esc(o.title) + "</b>" + icon(o.kind)
-      + '<img loading="lazy" src="https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(o.logo) + '?width=330" alt=""></div>';
+      + '<img loading="lazy" src="' + logoUrl(o.logo) + '" alt=""></div>';
     return '<div data-cover-of="' + esc(o.id || "") + '" data-size="' + (cls || "") + '" class="cover ' + (o.kind === "Podcast" && o.cover ? "square " : "") + (cls || "") + '" style="background-color:' + COLORS[n % COLORS.length] + '"><b aria-hidden="true">' + esc(o.title) + "</b>" + icon(o.kind)
       + (o.cover ? "<img " + (demo ? 'data-cover="' : 'loading="lazy" referrerpolicy="' + (o.cover.indexOf("mangabaka") > 0 ? "strict-origin-when-cross-origin" : "no-referrer") + '" src="') + esc(o.cover) + '" alt="">' : "") + "</div>";
   }
@@ -1199,25 +1200,70 @@
       else { if (f.parentNode) f.parentNode.open = false; draw(true); toast(T("Gespeichert.") + but); }
     });
   });
-  // Fehlende Cover ausblenden, dann bleibt die Farbfläche mit dem Titel.
-  document.addEventListener("error", function (e) { 
+  // Fehlende Cover ausblenden, dann bleibt die Farbfläche mit dem Titel. Danach noch ein paar Mal versuchen,
+  // weil Wikimedia manchmal bremst oder die Verbindung kurz weg war.
+  var missing = [];
+  document.addEventListener("error", function (e) {
     var img = e.target, box = img.parentNode;
     if (img.tagName !== "IMG" || !box) return;
     box.removeChild(img);
-    if (!box.classList.contains("logo") && !box.classList.contains("photo")) return;
+    if (!box.classList.contains("cover") && !box.classList.contains("photo") || !/^https:/.test(img.src)) return;
+    var one = { box: box, src: img.src, policy: img.referrerPolicy || "", logo: box.classList.contains("logo"), tries: 0, busy: false };
     box.classList.remove("logo");
-    retryLogo(box, img.src, 1);
+    forget(one.src);
+    missing.push(one);
+    retry(one);
   }, true);
-  // Wikimedia bremst, wenn viele Schriftzüge auf einmal kommen. Dann später noch einmal versuchen.
-  function retryLogo(box, src, attempt) {
-    setTimeout(function () {
-      if (!document.body.contains(box)) return;
-      var img = new Image();
-      img.alt = "";
-      img.onload = function () { if (!box.classList.contains("photo")) box.classList.add("logo"); box.appendChild(img); };
-      img.onerror = function () { if (attempt < 3) retryLogo(box, src, attempt + 1); };
-      img.src = src;
-    }, attempt * (2000 + Math.random() * 6000));
+  function retry(one) {
+    one.tries++;
+    setTimeout(function () { fetchAgain(one); }, one.tries * (2000 + Math.random() * 6000));
+  }
+  function fetchAgain(one) {
+    if (one.busy || missing.indexOf(one) < 0) return;
+    if (!document.body.contains(one.box)) { missing.splice(missing.indexOf(one), 1); return; }
+    var img = new Image();
+    one.busy = true;
+    img.alt = "";
+    if (one.policy) img.referrerPolicy = one.policy;
+    img.onload = function () {
+      missing.splice(missing.indexOf(one), 1);
+      if (one.logo) one.box.classList.add("logo");
+      one.box.appendChild(img);
+    };
+    img.onerror = function () { one.busy = false; forget(one.src); if (one.tries < 3) retry(one); };
+    img.src = one.src;
+  }
+  // Sobald wieder Internet da ist oder die App wieder vorne liegt, alle fehlenden Bilder holen.
+  function fetchMissing() {
+    missing.slice().forEach(function (one, n) { one.tries = 1; setTimeout(function () { fetchAgain(one); }, n * 80); });
+  }
+  window.addEventListener("online", fetchMissing);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) fetchMissing(); });
+  // sw.js merkt sich gesehene Bilder. Kaputte wieder vergessen und nicht zu viele fremde behalten.
+  function forget(src) {
+    if (window.caches) caches.open("bilder-1").then(function (c) { return c.delete(src, { ignoreVary: true }); }).catch(function () {});
+  }
+  if (window.caches && !demo) setTimeout(function () {
+    caches.open("bilder-1").then(function (c) {
+      return c.keys().then(function (keys) {
+        var mine = {}, spare = [];
+        Store.all().forEach(function (o) { if (o.cover) mine[o.cover] = 1; if (o.logo) mine[logoUrl(o.logo)] = 1; });
+        spare = keys.filter(function (k) { return !mine[k.url]; });
+        keys.forEach(function (k) { delete mine[k.url]; });
+        if (navigator.serviceWorker && navigator.serviceWorker.controller) storeCovers(Object.keys(mine));
+        return Promise.all(spare.slice(0, Math.max(0, spare.length - 300)).map(function (k) { return c.delete(k, { ignoreVary: true }); }));
+      });
+    }).catch(function () {});
+  }, 8000);
+  // Cover der eigenen Titel nach und nach holen, damit sie auch ohne Internet da sind. sw.js legt sie ab.
+  function storeCovers(list) {
+    var src = list.shift(), img = new Image();
+    if (!src || navigator.onLine === false) return;
+    function next() { setTimeout(function () { storeCovers(list); }, src.indexOf("wikimedia") > 0 ? 1500 : 250); }
+    img.referrerPolicy = src.indexOf("mangabaka") > 0 ? "strict-origin-when-cross-origin" : "no-referrer";
+    img.onload = next;
+    img.onerror = function () { forget(src); next(); };
+    img.src = src;
   }
   if ("scrollRestoration" in history) history.scrollRestoration = "manual";
   window.addEventListener("hashchange", function () {

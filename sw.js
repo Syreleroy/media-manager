@@ -1,7 +1,21 @@
 // Hält die App selbst offline bereit. Bei Verbindung wird immer die neueste Fassung geladen.
-var CACHE = "media-manager-19";
+var CACHE = "media-manager-20";
 var FILES = ["./", "index.html", "app.css", "lang.js", "version.js", "icons.js", "beliebt.js", "personen.js", "katalog.js", "uebersetzer.js", "uebersetzer/arbeiter.js", "uebersetzer/bergamot.js", "namen.js", "sources.js", "store.js", "pictures.js", "app.js", "manifest.webmanifest",
   "icon-180.png", "icon-192.png", "icon-512.png", "fonts/inter-latin-wght-normal.woff2", "fonts/inter-latin-ext-wght-normal.woff2"];
+
+// Einmal gesehene Cover bleiben auf dem Gerät, dann sind sie auch ohne Internet da. app.js räumt auf.
+var PICTURES = /^https:\/\/(static\.tvmaze\.com|cdn\.mangabaka\.org|covers\.openlibrary\.org|commons\.wikimedia\.org\/wiki\/Special:FilePath)\//;
+function picture(e, url) {
+  return caches.open("bilder-1").catch(function () { return null; }).then(function (store) {
+    return (store ? store.match(url.href, { ignoreVary: true }) : Promise.resolve()).then(function (hit) {
+      if (hit) return hit;
+      return (url.hostname === "static.tvmaze.com" ? fetch(url.href, { mode: "cors", credentials: "omit" }) : fetch(e.request)).then(function (r) {
+        if (store && (r.ok || r.type === "opaque")) e.waitUntil(store.put(url.href, r.clone()).catch(function () {}));
+        return r;
+      });
+    });
+  });
+}
 
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
@@ -14,6 +28,7 @@ self.addEventListener("activate", function (e) {
 });
 self.addEventListener("fetch", function (e) {
   var url = new URL(e.request.url);
+  if (e.request.method === "GET" && e.request.mode === "no-cors" && PICTURES.test(url.href)) return e.respondWith(picture(e, url));
   // Mit Fragezeichen wird nur nach einer neuen Version gesehen, das gehört nicht in den Speicher.
   if (e.request.method !== "GET" || url.origin !== self.location.origin || url.search || /\/uebersetzer\/.*\.(bin|wasm)$/.test(url.pathname)) return; // den Übersetzer speichert uebersetzer/arbeiter.js selbst, nur einmal
   e.respondWith(fetch(url.href, { cache: "no-cache" }).then(function (r) {
