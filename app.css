@@ -189,7 +189,7 @@ form .plain{margin:10px 10px 0 0}
 .cover.square img { height: auto; }
 .cover.square.tiny img { top: 12px; }
 .cover.square .i { visibility: hidden; }
-.cover.logo { background-color: #e9ebee !important; }
+.cover.logo:not(.behind) { background-color: #e9ebee !important; }
 .cover.logo b, .cover.logo .i { visibility: hidden; }
 .cover.logo img { top: 10%; left: 10%; width: 80%; height: 80%; object-fit: contain; }
 .seasons { border-top: 1px solid var(--line); }
@@ -358,3 +358,27 @@ html:not([data-text]) .rank .podium.open { align-self: stretch; display: flex; a
 .dates strong { font-weight: 600; }
 
 .trans .quiet { margin: 6px 0 0; }
+
+/* Titelseite: großer Kopf, dahinter das Cover unscharf und abgedunkelt */
+.hero { position: relative; overflow: hidden; padding: 16px 20px 22px; margin-bottom: 24px; border-radius: 16px; background: #1c2026; color: #fff; }
+.hero > * { position: relative; }
+.glow { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+.glow .cover { position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 0; }
+.glow .cover:before { display: none; }
+.glow .cover b, .glow .cover .i, .glow .cover.logo img { display: none; }
+.glow .cover img { top: -40px; left: -40px; width: calc(100% + 80px); height: calc(100% + 80px); -webkit-filter: blur(22px); filter: blur(22px); }
+.glow:after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(12, 14, 17, .6); }
+.hero .back { margin: 0 0 14px -5px; padding-right: 10px; color: #fff; font-weight: 600; }
+.hero .heart { width: 46px; height: 46px; margin: 0 0 14px; border-radius: 50%; background: #fff; }
+.hero .heart, .hero .heart[aria-pressed=true] { color: #8b2331; }
+.hero .heart .i { width: 26px; height: 26px; }
+.hero .cover.mid { width: 150px; border-radius: 9px; }
+.hero h1, .hero .head p { color: #fff; }
+.hero h1 { overflow-wrap: break-word; word-wrap: break-word; }
+.hero :focus-visible { outline-color: #fff; }
+html[data-contrast=more] .glow:after { background: rgba(0, 0, 0, .82); }
+@media (max-width: 719px) {
+  .hero { margin: calc(-20px - env(safe-area-inset-top)) -18px 24px; padding: calc(12px + env(safe-area-inset-top)) 18px 20px; border-radius: 0; }
+}
+@media (max-width: 359px) { .hero .cover.mid { width: 116px; } }
+.hero h1 { -webkit-hyphens: manual; hyphens: manual; }

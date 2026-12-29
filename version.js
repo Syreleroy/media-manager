@@ -1,7 +1,7 @@
-var VERSION = {"nr": "1.20", "neu": ["Eigener Übersetzer: Englische Beschreibungen übersetzt die App jetzt selbst, direkt auf deinem Gerät"], "in": {
-  "en": ["Built-in translator for English descriptions, right on your device"],
-  "fr": ["Traducteur intégré : l’app traduit elle-même les descriptions anglaises, sur ton appareil"],
-  "es": ["Traductor propio: la app traduce las descripciones en inglés en tu dispositivo"],
-  "it": ["Traduttore integrato: l’app traduce le descrizioni inglesi sul tuo dispositivo"],
-  "tr": ["Yerleşik çevirmen: uygulama İngilizce açıklamaları doğrudan cihazında çevirir"]
+var VERSION = {"nr": "1.21", "neu": ["Neue Titelseite: großes Cover, dahinter das Bild unscharf, und das Herz gut sichtbar oben rechts"], "in": {
+  "en": ["New title page: large cover on a blurred backdrop, with the heart clearly visible at the top right"],
+  "fr": ["Nouvelle page de titre : grande image sur fond flou, avec le cœur bien visible en haut à droite"],
+  "es": ["Nueva página de título: portada grande sobre fondo difuminado y el corazón bien visible arriba a la derecha"],
+  "it": ["Nuova pagina del titolo: copertina grande su sfondo sfocato e il cuore ben visibile in alto a destra"],
+  "tr": ["Yeni başlık sayfası: bulanık arka plan üzerinde büyük kapak, sağ üstte belirgin kalp"]
 }};
