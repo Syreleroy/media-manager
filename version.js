@@ -1,7 +1,7 @@
-var VERSION = {"nr": "1.23", "neu": ["Suche nach Personen: Ein Name zeigt jetzt auch ihre Filme, Serien und Bücher", "Viel mehr deutsche Bücher, dank der Deutschen Nationalbibliothek", "Podcasts findest du jetzt auch über die Leute, die sie machen"], "in": {
-  "en": ["Search for people: a name now also shows their films, series and books", "Podcasts can now be found by their hosts too"],
-  "fr": ["Recherche de personnes : un nom montre aussi ses films, séries et livres", "Les podcasts se trouvent aussi par leurs animateurs"],
-  "es": ["Búsqueda de personas: un nombre muestra también sus películas, series y libros", "Los podcasts también se encuentran por quienes los hacen"],
-  "it": ["Ricerca di persone: un nome mostra anche i suoi film, serie e libri", "I podcast si trovano anche tramite chi li conduce"],
-  "tr": ["Kişi arama: bir isim artık filmlerini, dizilerini ve kitaplarını da gösterir", "Podcast’ler artık sunucularının adıyla da bulunur"]
+var VERSION = {"nr": "1.24", "neu": ["Namen suchen geht viel schneller, und die Treffer stehen nach Filmen, Serien, Anime, Manga, Büchern, Podcasts und Spielen geordnet", "Die Suche erkennt Tippfehler und versteht Sätze wie „Filme mit Brad Pitt“ oder „Dune 2021“"], "in": {
+  "en": ["Searching for names is much faster, and results are sorted into films, series, anime, manga, books, podcasts and games"],
+  "fr": ["La recherche de noms est bien plus rapide, et les résultats sont triés par films, séries, animes, mangas, livres, podcasts et jeux"],
+  "es": ["Buscar nombres es mucho más rápido, y los resultados se ordenan por películas, series, anime, manga, libros, podcasts y juegos"],
+  "it": ["Cercare nomi è molto più veloce e i risultati sono divisi in film, serie, anime, manga, libri, podcast e giochi"],
+  "tr": ["İsim arama çok daha hızlı; sonuçlar film, dizi, anime, manga, kitap, podcast ve oyun olarak sıralanır"]
 }};

@@ -391,3 +391,5 @@ html[data-contrast=more] .glow:after { background: rgba(0, 0, 0, .82); }
 .who > .i { flex: none; margin-left: 10px; color: var(--soft); }
 .who:active { opacity: .55; }
 #hits > .gap { margin-top: 30px; }
+#hits .meant { margin: 16px 0 14px; }
+#hits .meant .chips { margin-bottom: 0; }

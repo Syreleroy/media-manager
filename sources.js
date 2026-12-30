@@ -145,7 +145,7 @@ var Sources = (function () {
   }
   // Sucht auch mitten im Namen, kostet aber zwei Anfragen. Nur, wenn die erste Suche nichts bringt.
   function byWords(kind, q) {
-    var words = q.replace(/[^0-9A-Za-z\u00C0-\uFFFF]+/g, " ").trim();
+    var words = q.replace(/['`\u00B4\u2018]/g, "\u2019").replace(/[^0-9A-Za-z\u00C0-\uFFFF]+/g, " ").trim();
     if (!words) return Promise.resolve([]);
     var text = words + " haswbstatement:" + CLASSES[kind].map(function (c) { return "P31=" + c; }).join("|");
     return getJson(WIKI + "action=query&list=search&srprop=&srlimit=12&srsearch=" + encodeURIComponent(text)).then(function (d) {
@@ -205,9 +205,9 @@ var Sources = (function () {
   }
 
   // ---------- Open Library ----------
-  function openLibrary(q, limit) {
+  function openLibrary(q, limit, time) {
     return getJson("https://openlibrary.org/search.json?limit=" + limit + "&lang=" + LANG + "&fields=key,title,author_name,first_publish_year,number_of_pages_median,cover_i,subject,editions,editions.title,editions.cover_i&q="
-      + encodeURIComponent(q)).then(function (d) {
+      + encodeURIComponent(q), !!time, time).then(function (d) {
       return list(d.docs).map(function (m) {
         var german = list(m.editions && m.editions.docs)[0] || {}, art = german.cover_i || m.cover_i;
         return { src: "ol:" + m.key, kind: "Buch", title: german.title || m.title, year: String(m.first_publish_year || ""),
@@ -249,6 +249,42 @@ var Sources = (function () {
     }).filter(Boolean).sort(function (a, b) { return a.at - b.at; }).slice(0, 40).map(function (x) {
       return { src: "wd:Q" + x.b.id, kind: kind, title: LANG === "de" ? x.b.de : x.b.en, year: x.b.year, cover: "", logo: x.b.logo, link: "https://www.wikidata.org/wiki/Q" + x.b.id, text: "" };
     });
+  }
+  // Tippfehler: ähnlich geschriebene Namen und Titel aus dem, was in der App liegt.
+  function distance(a, b, max) { // wie viele Buchstaben anders sind, zwei vertauschte zählen einmal
+    var prev = [], row = [], older, i, j, low;
+    for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      row = [i]; low = i;
+      for (j = 1; j <= b.length; j++) {
+        row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
+        if (older && i > 1 && j > 1 && a.charAt(i - 1) === b.charAt(j - 2) && a.charAt(i - 2) === b.charAt(j - 1)) row[j] = Math.min(row[j], older[j - 2] + 1);
+        if (row[j] < low) low = row[j];
+      }
+      if (low > max) return 99;
+      older = prev; prev = row;
+    }
+    return prev[b.length];
+  }
+  var wordlist = null;
+  function alike(q, more) { // more: weitere Namen, etwa bekannte Personen
+    if (!wordlist) {
+      wordlist = [];
+      var add = function (t, show) { var k = key(t).trim(); if (k.length > 3) wordlist.push([k, show || t]); };
+      ["Film", "Spiel", "Podcast"].forEach(function (kind) {
+        ((window.KATALOG && KATALOG[kind]) || "").split("\n").forEach(function (l) { var p = l.split("|"); if (p[1]) add(p[1]); if (p[3] && p[3] !== p[1]) add(p[3]); });
+      });
+      Object.keys(window.BELIEBT || {}).forEach(function (kind) { BELIEBT[kind].forEach(function (h) { if (h.title) add(h.title); }); });
+      more.forEach(function (n) { var w = n.split(" "); add(n); if (w.length > 1 && w[w.length - 1].length > 4) add(w[w.length - 1], n); });
+    }
+    var want = key(q).trim(), max = want.length < 5 ? 0 : want.length < 9 ? 1 : want.length < 14 ? 2 : 3, out = [], have = {};
+    if (!max) return [];
+    wordlist.forEach(function (w, n) {
+      if (Math.abs(w[0].length - want.length) > max) return;
+      var d = distance(want, w[0], max);
+      if (d <= max) out.push({ d: d, n: n, t: w[1] });
+    });
+    return out.sort(function (a, b) { return a.d - b.d || a.n - b.n; }).filter(function (x) { var k = key(x.t); return !have[k] && (have[k] = true); }).slice(0, 3).map(function (x) { return x.t; });
   }
   function known(kind) { // erst der Katalog, dahinter alles Weitere aus Wikidata
     var load = wikidata(kind);
@@ -315,11 +351,11 @@ var Sources = (function () {
       return hits;
     }, function () { return hits; });
   }
-  function germanBooks(q) {
+  function germanBooks(q, early) { // Open Library braucht manchmal über zehn Sekunden, deshalb kommt die Nationalbibliothek schon vorher
     if (LANG !== "de") return openLibrary(q, 15);
     var words = key(q).trim().split(" ");
     function none() { return null; }
-    return Promise.all([openLibrary(q, 15).catch(none), national(q).then(isbnCovers).catch(none)]).then(function (r) {
+    return Promise.all([openLibrary(q, 15, 9000).catch(none), national(q).then(function (l) { if (early) early(l.slice()); return isbnCovers(l); }).catch(none)]).then(function (r) {
       if (!r[0] && !r[1]) throw new Error("Bücher nicht erreichbar");
       var mine = list(r[1]).filter(function (h, n, all) { return h.sure || !all.concat(list(r[0])).some(function (o) { return o !== h && o.by && (o.sure || !o.isbns) && key(o.title) === key(h.title); }); }), fits = [], loose = [], out;
       function same(a, b) { return key(a.title) === key(b.title) && key(a.by.split(", ")[0]).trim().split(" ").pop() === key(b.by.split(", ")[0]).trim().split(" ").pop(); }
@@ -398,8 +434,8 @@ var Sources = (function () {
   // Ohne Suchwort kommt eine feste Auswahl aus beliebt.js, ganz ohne Anfrage. Für Podcasts gibt es keine.
   var search = {};
   Object.keys(find).forEach(function (kind) {
-    search[kind] = function (q) {
-      return q ? find[kind](q) : Promise.resolve(((window.BELIEBT && BELIEBT[kind]) || []).map(function (h) {
+    search[kind] = function (q, early) {
+      return q ? find[kind](q, early) : Promise.resolve(((window.BELIEBT && BELIEBT[kind]) || []).map(function (h) {
         return LANG === "de" ? h : Object.assign({}, h, { title: NAMES.title(h.src) || h.title, text: NAMES.about(h.src) || h.text });
       }));
     };
@@ -628,7 +664,7 @@ var Sources = (function () {
   // Schauspiel, Synchronsprechen, Regie, Drehbuch, Schreiben, Manga
   var JOBS = ["Q33999", "Q10800557", "Q10798782", "Q2405480", "Q622807", "Q2526255", "Q3455803", "Q28389", "Q36180", "Q6625963", "Q482980", "Q191633", "Q715301"];
   function people(q, any) { // "any": alle Menschen, sonst nur Berufe aus Film, Buch und Manga
-    var words = q.replace(/[^0-9A-Za-z\u00C0-\uFFFF]+/g, " ").trim();
+    var words = q.replace(/['`\u00B4\u2018]/g, "\u2019").replace(/[^0-9A-Za-z\u00C0-\uFFFF]+/g, " ").trim();
     if (!words) return Promise.resolve([]);
     return ask('SELECT ?p ?pLabel ?pDescription ?links (SAMPLE(?i) AS ?img) WHERE { ' + ORDER
       + 'SERVICE wikibase:mwapi { bd:serviceParam wikibase:endpoint "www.wikidata.org"; wikibase:api "Generator"; mwapi:generator "search"; mwapi:gsrlimit "30"; mwapi:gsrsearch "'
@@ -638,6 +674,47 @@ var Sources = (function () {
       function fits(x) { return words.toLowerCase().split(" ").every(function (w) { return x.name.toLowerCase().indexOf(w) >= 0; }) ? 1 : 0; }
       return r.map(function (x, n) { return { id: tail(x.p), name: x.pLabel, role: x.pDescription || "", photo: file(x.img), n: n }; })
         .sort(function (a, b) { return fits(b) - fits(a) || a.n - b.n; });
+    });
+  }
+  // Schneller Weg für die Suche: zwei kurze Anfragen statt einer langen. Klappt das nicht, hilft der lange.
+  function anyone(q) {
+    var words = q.replace(/['`\u00B4\u2018]/g, "\u2019").replace(/[^0-9A-Za-z\u00C0-\uFFFF]+/g, " ").trim();
+    return getJson(WIKI + "action=query&list=search&srprop=&srlimit=8&srsearch=" + encodeURIComponent(words + " haswbstatement:P31=Q5"), true, 6000).then(function (d) {
+      var ids = list(d.query && d.query.search).map(function (x) { return x.title; });
+      return !ids.length ? [] : getJson(WIKI + "action=wbgetentities&props=labels|descriptions|claims&languages=" + LANG + "|en|de&ids=" + ids.join("|"), true, 6000).then(function (e) {
+        return ids.map(function (id) {
+          var x = e.entities[id] || {}, img = list(x.claims && x.claims.P18).filter(function (c) { return c.mainsnak.datavalue; })[0];
+          return { id: id, name: label(x), role: word(x.descriptions, LANG), photo: img ? img.mainsnak.datavalue.value : "" };
+        }).filter(function (p) { return p.name; });
+      });
+    }).catch(function () { return people(q, true); });
+  }
+  // Alles von und mit einer Person. Lässt die lange Abfrage auf sich warten, kommt vorab eine kurze Liste ohne Aufgaben.
+  var credits = {};
+  function worksOf(id, early) {
+    if (credits[id]) return credits[id];
+    var done = false, quick = null, load = works(id);
+    function other() { return quick || (quick = quickWorks(id)); }
+    var timer = setTimeout(function () { if (early) other().then(function (l) { if (!done && l.length) early(l); }, function () {}); }, 900);
+    credits[id] = load.then(function (l) { done = true; clearTimeout(timer); return l; }, function () { clearTimeout(timer); return other(); });
+    credits[id].catch(function () { delete credits[id]; });
+    return credits[id];
+  }
+  function quickWorks(id) {
+    var by = ["P161", "P725", "P57", "P58", "P50", "P170", "P162", "P86", "P371", "P110", "P287"].map(function (p) { return p + "=" + id; }).join("|");
+    return Promise.all(Object.keys(KIND).map(function (kind) {
+      return getJson(WIKI + "action=query&list=search&srprop=&srlimit=20&srsearch=" + encodeURIComponent("haswbstatement:" + by + " haswbstatement:" + KIND[kind].map(function (k) { return "P31=" + k; }).join("|"))).then(function (d) {
+        return list(d.query && d.query.search).map(function (x) { return { id: x.title, kind: kind }; });
+      });
+    })).then(function (r) {
+      var all = [].concat.apply([], r), packs = [];
+      for (var n = 0; n < all.length; n += 50) packs.push(all.slice(n, n + 50));
+      return Promise.all(packs.map(function (p) { return names(p.map(function (x) { return x.id; })); })).then(function (found) {
+        return all.map(function (x, n) {
+          var e = found[Math.floor(n / 50)][x.id] || {};
+          return Object.assign(wikiHit(x.kind, x.id, label(e), word(e.descriptions, LANG)), { genres: [], roles: [] });
+        }).filter(function (h) { return h.title; });
+      });
     });
   }
   // Findet einen gespeicherten Titel in Wikidata über seine Kennung.
@@ -705,7 +782,7 @@ var Sources = (function () {
       var text = !x.page ? Promise.resolve({}) : article(x.page, LANG, null, true).catch(function () { return {}; });
       return { out: out, text: text, covers: covers(out.name, out.born) };
     });
-    return Promise.all([facts, works(id)]).then(function (r) {
+    return Promise.all([facts, worksOf(id)]).then(function (r) {
       var out = r[0].out;
       out.works = r[1];
       if (early && out.name) early(out);
@@ -773,5 +850,5 @@ var Sources = (function () {
     });
   }
 
-  return { search: search, near: near, details: details, info: info, cast: cast, episodes: episodes, manga: manga, animes: animes, people: people, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
+  return { search: search, near: near, alike: alike, details: details, info: info, cast: cast, episodes: episodes, manga: manga, animes: animes, people: people, anyone: anyone, works: worksOf, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
 })();

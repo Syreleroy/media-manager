@@ -464,19 +464,55 @@
     while (n--) all += one;
     return '<span class="hidden">' + T("Wird geladen…") + '</span><div class="hits ghosts" aria-hidden="true">' + all + "</div>";
   }
-  var turn = 0, timer;
+  // Versteht "Filme mit Brad Pitt", "Dark Serie" oder "Dune 2021". Gibt es einen Titel, der genau so heißt, gilt der.
+  var KINDWORDS = { Film: ["film", "filme", "filmen", "kinofilm"], Serie: ["serie", "serien"], Anime: ["anime", "animes"], Manga: ["manga", "mangas"], Buch: ["buch", "bucher", "buchern", "roman", "romane"], Podcast: ["podcast", "podcasts"], Spiel: ["spiel", "spiele", "spielen", "videospiel", "videospiele"] };
+  var LINKS = /^(mit|von|vom|uber|namens|heisst|by|with|about|de|avec|con|di|ile)$/;
+  function kindOf(w) { return KINDS.filter(function (k) { return LANG === "de" && KINDWORDS[k].indexOf(w) >= 0 || w === fold(T(k)) || w === fold(T(MANY[k])); })[0] || ""; }
+  function titled(q) { // heißt ein bekannter Titel genau so?
+    var want = nameWords(q).join(" ");
+    return ["Film", "Spiel", "Podcast"].some(function (k) { return window.KATALOG && Sources.near(k, q).some(function (h) { return nameWords(h.title).join(" ") === want; }); })
+      || KINDS.some(function (k) { return (BELIEBT[k] || []).some(function (h) { return nameWords(h.title).join(" ") === want; }); });
+  }
+  var meant = {};
+  function understand(raw) {
+    raw = raw.trim();
+    if (meant[raw]) return meant[raw];
+    var out = { q: raw, kind: "", year: "" }, w = raw.split(/\s+/), kind, y;
+    if (w.length > 1 && w.length < 12 && view.exact !== raw && !titled(raw)) {
+      if ((kind = kindOf(fold(w[0]))) || /^(alles|titel|everything)$/i.test(w[0]) && LINKS.test(fold(w[1]))) {
+        w = w.slice(LINKS.test(fold(w[1])) && w.length > 2 ? 2 : 1);
+      } else if ((kind = kindOf(fold(w[w.length - 1])))) {
+        w = w.slice(0, -1);
+        if (w.length > 1 && /^(der|die|das|als)$/i.test(w[w.length - 1])) w = w.slice(0, -1);
+      }
+      y = /^\(?((19|20)\d\d)\)?$/.exec(w[w.length - 1]);
+      if (w.length > 1 && y && Number(y[1]) <= new Date().getFullYear() + 2 && !titled(w.join(" "))) { out.year = y[1]; w = w.slice(0, -1); }
+      if (w.join(" ").length > 1) { out.q = w.join(" "); out.kind = kind || ""; } else out.year = "";
+    }
+    return (meant[raw] = out);
+  }
+  function fit(h, q) { // wie gut passt der Titel: 3 genau, 2 fängt so an, 1 alle Wörter kommen vor
+    var t = nameWords(h.title).join(" "), want = nameWords(q).join(" ");
+    return t === want ? 3 : t.indexOf(want + " ") === 0 ? 2 : want.split(" ").every(function (w) { return (" " + t).indexOf(" " + w) >= 0; }) ? 1 : 0;
+  }
+  var turn = 0, timer, typo = {};
   function search() {
-    var mine = ++turn, q = view.q.trim(), kinds = (view.kind ? [view.kind] : KINDS).filter(function (k) { return Sources.search[k]; });
+    var u = understand(view.q), mine = ++turn, q = u.q, only = view.kind || u.kind, kinds = (only ? [only] : KINDS).filter(function (k) { return Sources.search[k]; });
     if (q.length === 1) return;
     kinds.forEach(function (k) {
       var key = k + "|" + q.toLowerCase();
       if (view.hits[key] && !view.hits[key].error && !view.hits[key].part) return;
       view.hits[key] = { wait: true, list: q && window.KATALOG && KATALOG[k] ? Sources.near(k, q) : [] };
-      Sources.search[k](q).then(function (r) { view.hits[key] = { part: r.part, list: r.filter(function (h) { return h.title; }) }; }, function () { view.hits[key] = { error: true }; })
+      Sources.search[k](q, function (l) { view.hits[key] = { wait: true, early: true, list: l }; if (mine === turn) drawHits(); }).then(function (r) { view.hits[key] = { part: r.part, list: r.filter(function (h) { return h.title; }) }; }, function () { view.hits[key] = { error: true }; })
         .then(function () { if (mine === turn) drawHits(); });
     });
     lookUp(q);
     drawHits();
+    if (q.length > 4 && !typo[q]) setTimeout(function () { // erst zeigen, dann rechnen
+      if (mine !== turn) return;
+      typo[q] = Sources.alike(q, famous().map(function (p) { return p.name; })).filter(function (t) { return nameWords(t).join(" ") !== nameWords(q).join(" "); });
+      if (typo[q].length) drawHits();
+    }, 60);
   }
   // Wer einen Namen sucht, sieht auch die Person und ihre Filme, Serien und Bücher.
   // Bekannte Personen liegen in der App. Nach anderen fragt die App nur, wenn es nach Vor- und Nachname aussieht.
@@ -484,68 +520,107 @@
   function nameWords(t) { return fold(t).replace(/[^0-9a-z\u00df-\uffff]+/g, " ").trim().split(" "); }
   function named(p, q) { // ein einzelnes Wort muss ganz im Namen stehen, sonst kommt bei "dark" auch "Darko"
     var has = nameWords(p.name), want = nameWords(q);
+    if (want.length === 1) return has[has.length - 1] === want[0]; // nur der Nachname, "Zelda" allein meint selten Zelda Williams
     return want.every(function (w, n) { return has.some(function (h) { return h === w || want.length > 1 && n === want.length - 1 && w.length > 1 && h.indexOf(w) === 0; }); });
   }
-  function whole(p, q) { return nameWords(q).length > 1 || nameWords(p.name).length === 1; }
+  function whole(p, q) { // "Nolan" reicht auch, solange kein Titel so heißt
+    var has = nameWords(p.name), want = nameWords(q);
+    return want.length > 1 || has.length === 1 || want[0].length > 3 && has[has.length - 1] === want[0] && !titled(q);
+  }
   function lookUp(q) {
     var key = fold(q), near;
     if (q.length < 3 || asked[key] && !asked[key].error) return;
     near = nearPeople(q).filter(function (p) { return named(p, q); }).slice(0, 3);
     asked[key] = { near: near.length > 0, list: near };
-    if (near.length) { if (whole(near[0], q)) loadPerson(near[0].id); return; }
+    if (near.length) { if (whole(near[0], q)) collect(asked[key], 0); return; }
     if (nameWords(q).length < 2 || nameWords(q).length > 4) return;
     asked[key].wait = true;
-    Sources.people(q, true).then(function (r) {
+    Sources.anyone(q).then(function (r) {
       asked[key] = { near: window.pageYOffset < 40, list: r.filter(function (p) { return named(p, q); }).slice(0, 3) };
       asked[key].list.forEach(function (p) { if (!findPerson(p.id)) view.people = (view.people || []).concat(p); });
-      if (asked[key].list.length) loadPerson(asked[key].list[0].id);
-    }, function () { asked[key] = { error: true, list: [] }; }).then(function () { if (fold(view.q.trim()) === key) drawHits(); });
+      if (asked[key].list.length) collect(asked[key], 0);
+    }, function () { asked[key] = { error: true, list: [] }; }).then(function () { if (path() === "neu") drawHits(); });
   }
-  function personHits(who, q) {
-    if (!who || !who.list.length) return "";
-    var p = who.list[0], got = persons[p.id], max = view.kind ? 40 : 6, works;
-    var html = "<h2>" + T("Personen") + "</h2>" + who.list.map(function (x) {
-      return '<a class="who" href="' + link("p/" + x.id) + '">' + photo(x) + "<span><strong>" + esc(x.name) + "</strong>" + (x.role ? "<br>" + esc(roles(x)) : "") + "</span>" + icon("right") + "</a>";
-    }).join("");
-    if (!whole(p, q) || !got || got.error) return html;
-    html += "<h2>" + T("Von und mit {0}", esc(p.name)) + "</h2>";
-    if (!got.works) return html + ghosts(3);
-    works = got.works.filter(function (w) { return !view.kind || w.kind === view.kind; }).map(function (w) { // die Suche nach Titeln kennt oft auch das Cover
-      var twin = w.cover ? null : list(w.kind, q).filter(function (h) { return h.cover && same(h, w); })[0];
+  // Bei mehreren mit gleichem Namen zählt, wer hier Titel hat.
+  function collect(who, n) {
+    var p = who.list[n];
+    who.busy = true;
+    function take(l) {
+      var was = who.works || [], left;
+      l.forEach(function (w) { w.extra = w.roles.map(T1).join(", "); });
+      left = was.map(function (o) { return l.filter(function (w) { return same(o, w); })[0]; }).filter(Boolean); // was schon dasteht, behält seinen Platz
+      who.busy = false;
+      who.star = p;
+      who.works = l = left.concat(l.filter(function (w) { return left.indexOf(w) < 0; }));
+      view.hits["person|" + p.id] = { list: l };
+    }
+    Sources.works(p.id, function (l) { take(l); if (path() === "neu") drawHits(); }).then(function (l) {
+      if (!l.length && who.list[n + 1]) return collect(who, n + 1);
+      take(l);
+      if (n) who.list = [p].concat(who.list.filter(function (x) { return x !== p; }));
+      if (l.length) loadPerson(p.id); // holt noch die Cover der Serien
+    }, function () { who.busy = false; who.error = who.failed = true; }).then(function () { if (path() === "neu") drawHits(); });
+  }
+  function worksBy(who, kind, q) {
+    var full = who && who.star && persons[who.star.id], all = who && who.works || [];
+    return all.filter(function (w) { return w.kind === kind; }).map(function (w) { // die Suche nach Titeln kennt oft auch das Cover
+      if (full && full.works) w = full.works.filter(function (f) { return f.src === w.src && f.cover; }).map(function (f) { return Object.assign({}, f, { extra: w.extra }); })[0] || w;
+      var twin = w.cover ? null : list(kind, q).filter(function (h) { return h.cover && same(h, w); })[0];
       return twin ? Object.assign({}, twin, { extra: w.extra }) : w;
     });
-    if (!works.length) return html + '<p class="quiet">' + T("Dazu ist hier nichts eingetragen.") + "</p>";
-    return html + '<div class="hits">' + works.slice(0, max).map(hit).join("") + "</div>"
-      + (works.length > max ? '<a class="more all" href="' + link("p/" + p.id) + '">' + T("Alles von {0}", esc(p.name)) + icon("right") + "</a>" : "");
+  }
+  function personHits(who) {
+    if (!who || !who.list.length) return "";
+    return "<h2>" + T("Personen") + "</h2>" + who.list.map(function (x) {
+      return '<a class="who" href="' + link("p/" + x.id) + '">' + photo(x) + "<span><strong>" + esc(x.name) + "</strong>" + (x.role ? "<br>" + esc(roles(x)) : "") + "</span>" + icon("right") + "</a>";
+    }).join("") + (who.busy ? '<p class="quiet busy">' + T("Titel von {0} werden gesucht…", esc(who.list[0].name)) + "</p>" + ghosts(2)
+      : who.failed ? '<p class="quiet">' + T("Die Titel von {0} lassen sich gerade nicht laden.", esc(who.list[0].name)) + ' <button type="button" class="more" data-do="again">' + T("Noch einmal versuchen") + "</button></p>" : "");
   }
   function list(kind, q) { var r = view.hits[kind + "|" + (q || "").toLowerCase()]; return r && r.list || []; }
   function same(a, b) { return a.src === b.src || a.kind === b.kind && nameWords(a.title).join(" ") === nameWords(b.title).join(" "); }
   function drawHits() {
-    var box = document.getElementById("hits"), q = view.q.trim();
+    var box = document.getElementById("hits"), u = understand(view.q), q = u.q, only = view.kind || u.kind, low = q.toLowerCase();
     if (!box) return;
-    var who = q.length > 2 ? asked[fold(q)] : null, star = who && who.list[0] && whole(who.list[0], q) && persons[who.list[0].id];
-    var shown = star && star.works ? star.works.filter(function (w) { return !view.kind || w.kind === view.kind; }).slice(0, view.kind ? 40 : 6) : [];
-    var parts = (view.kind ? [view.kind] : KINDS).filter(function (k) { return Sources.search[k]; }).map(function (k) {
-      var r = view.hits[k + "|" + q.toLowerCase()] || { wait: true }, head = "<h2>" + (q ? T(MANY[k]) : T("Beliebt: {0}", T(MANY[k]))) + "</h2>";
-      if (r.wait) { // Bekannte Titel liegen in der App, die übrigen kommen gleich dazu
-        var near = q.length > 1 ? list(k).filter(function (h) { return (" " + fold(h.title)).indexOf(" " + fold(q)) >= 0; }) : [];
-        near = (r.list && r.list.length ? r.list : near).slice(0, view.kind ? 12 : 4);
-        return head + (near.length ? '<div class="hits">' + near.map(hit).join("") + "</div>" : "") + ghosts(view.kind ? 6 : near.length ? 1 : 2);
+    var who = q.length > 2 ? asked[fold(q)] : null, busy = who && (who.busy || who.works && who.works.length);
+    var kinds = (only ? [only] : KINDS).filter(function (k) { return Sources.search[k]; }), max = only ? 40 : 4, best = [], fits = !!(who && who.list.length);
+    var none = '<p class="quiet">' + T("Nichts gefunden. Prüfe die Schreibweise oder trag den Titel von Hand ein.") + "</p>";
+    function sameAs(all) { return function (h) { return !all.some(function (w) { return same(h, w); }); }; }
+    var rows = kinds.map(function (k, n) {
+      var r = view.hits[k + "|" + low] || { wait: true }, theirs = worksBy(who, k, q), all = r.list || [];
+      if (r.wait && !all.length && q.length > 1) all = list(k).filter(function (h) { return (" " + fold(h.title)).indexOf(" " + fold(q)) >= 0; }); // Bekannte Titel liegen in der App, die übrigen kommen gleich dazu
+      all = theirs.concat(all.filter(sameAs(theirs))); // zuerst, was von der gesuchten Person ist
+      if (u.year) all = all.filter(function (h) { return String(h.year) === u.year; }).concat(all.filter(function (h) { return String(h.year) !== u.year; }));
+      var top = q ? all.reduce(function (m, h) { return Math.max(m, fit(h, q)); }, 0) : 0;
+      if (top) fits = true;
+      if (q && !only && !theirs.length) best = best.concat(all.filter(function (h) { return fit(h, q) === 3; }).slice(0, k === "Buch" ? 1 : 2));
+      return { kind: k, n: n, r: r, all: all, theirs: theirs, top: theirs.length ? 4 : top && (k === "Film" || k === "Spiel") && Sources.near(k, q).length > 2 ? top + 0.5 : k === "Buch" && top ? top - 0.6 : top }; // viele bekannte Titel sprechen für diese Art
+    });
+    best = who && who.works && who.works.length ? [] : best.slice(0, 5);
+    // Bücher heißen oft genauso wie etwas Bekannteres. Ist nur ein Buch genau getroffen, steht es unten bei den Büchern.
+    if (best.every(function (h) { return h.kind === "Buch"; }) && rows.some(function (x) { return x.kind !== "Buch" && x.top >= 2; })) best = [];
+    if (best.length) rows.forEach(function (x) { x.all = x.all.filter(sameAs(best)); });
+    // Das Passendste nach oben, aber erst, wenn fast alles da ist. Sonst springt die Liste.
+    var ready = !rows.some(function (x) { return x.r.wait && x.kind !== "Buch"; });
+    if (q && ready || busy) rows.sort(function (a, b) { return b.top - a.top || a.n - b.n; });
+    var parts = rows.map(function (x) {
+      var k = x.kind, r = x.r, all = x.all, head = "<h2>" + (q ? T(MANY[k]) : T("Beliebt: {0}", T(MANY[k]))) + "</h2>";
+      if (r.wait && !(all.length && (r.early || x.theirs.length))) {
+        if (busy && !all.length && !only) return ""; // bei Namen keine sieben leeren Abschnitte zeigen
+        return head + (all.length ? '<div class="hits">' + all.slice(0, max).map(hit).join("") + "</div>" : "") + ghosts(only ? 6 : all.length ? 1 : 2);
       }
-      if (r.error && shown.length && !view.kind) return ""; // die Person ist gefunden, das reicht
-      if (r.error) return head + '<p class="quiet">' + T("{0} lassen sich gerade nicht laden.", T(MANY[k])) + ' <button type="button" class="more" data-do="again">' + T("Noch einmal versuchen") + '</button></p>';
-      if (!r.list.length && !q) return view.kind ? '<p class="quiet">' + T("Gib oben einen Namen ein, um {0} zu suchen.", T(MANY[k])) + "</p>" : "";
-      if (!r.list.length) return view.kind ? head + '<p class="quiet">' + T("Nichts gefunden. Prüfe die Schreibweise oder trag den Titel von Hand ein.") + '</p>' : "";
-      var max = view.kind ? 40 : 4, left = r.list.filter(function (h) { return !shown.some(function (w) { return same(h, w); }); }); // was schon bei der Person steht, nicht noch einmal
-      if (!left.length) return "";
-      return head + '<div class="hits">' + left.slice(0, max).map(hit).join("") + "</div>"
-        + (left.length > max ? '<button type="button" class="more all" data-do="kind" data-v="' + k + '">' + T("Mehr {0}", T(MANY[k])) + icon("right") + "</button>" : "");
+      if (r.error && !all.length) return (busy || !fits && typo[q] && typo[q].length) && !only ? "" : head + '<p class="quiet">' + T("{0} lassen sich gerade nicht laden.", T(MANY[k])) + ' <button type="button" class="more" data-do="again">' + T("Noch einmal versuchen") + "</button></p>";
+      if (!all.length && !q) return only ? '<p class="quiet">' + T("Gib oben einen Namen ein, um {0} zu suchen.", T(MANY[k])) + "</p>" : "";
+      if (!all.length) return only && !(who && who.busy) ? head + none : "";
+      return head + '<div class="hits">' + all.slice(0, max).map(hit).join("") + "</div>"
+        + (all.length > max ? '<button type="button" class="more all" data-do="kind" data-v="' + k + '">' + T("Mehr {0}", T(MANY[k])) + icon("right") + "</button>" : "");
     }).join("");
-    var people = personHits(who, q); // wer schon weiter unten liest, dem verrutscht nichts
-    parts = who && who.near ? people + (people && parts ? '<div class="gap">' + parts + "</div>" : parts) : parts + people;
-    var all = Object.keys(view.hits).filter(function (k) { return k.split("|")[1] === q.toLowerCase() && (!view.kind || k.indexOf(view.kind + "|") === 0); }).map(function (k) { return view.hits[k]; });
-    if (q && !all.some(function (r) { return r.wait; })) say(amount(all.reduce(function (n, r) { return n + (r.list || []).length; }, 0), "Treffer", "Treffer"));
-    box.innerHTML = parts || '<p class="quiet">' + T("Nichts gefunden. Prüfe die Schreibweise oder trag den Titel von Hand ein.") + '</p>';
+    if (best.length) parts = "<h2>" + T("Beste Treffer") + '</h2><div class="hits">' + best.map(hit).join("") + "</div>" + parts;
+    var people = personHits(who), note = "";
+    parts = who && who.near ? people + (people && parts ? '<div class="gap">' + parts + "</div>" : parts) : parts + people; // wer schon weiter unten liest, dem verrutscht nichts
+    if (u.kind || u.year) note = '<p class="quiet meant">' + (u.kind && !view.kind ? T("Suche nach „{1}“ in der Kategorie {0}.", T(MANY[u.kind]), esc(q)) : T("Suche nach „{0}“ aus {1}.", esc(q), u.year)) + ' <button type="button" class="more" data-do="literal">' + T("Genau so suchen") + "</button></p>";
+    if (ready && !fits && typo[q] && typo[q].length) note += '<div class="meant"><p class="quiet">' + T("Meintest du:") + '</p><div class="chips">' + typo[q].map(function (t) { return chip(esc(t), false, "meant", esc(t)); }).join("") + "</div></div>";
+    if (q && !rows.some(function (x) { return x.r.wait; })) say(amount(rows.reduce(function (n, x) { return n + x.all.length; }, best.length), "Treffer", "Treffer"));
+    box.innerHTML = note + (parts || (who && who.wait ? ghosts(2) : /data-do="meant"/.test(note) ? "" : none)); // nach einer Person wird noch gesucht
   }
   function hit(h) {
     var have = saved(h);
@@ -1100,6 +1175,13 @@
       draw(true);
     },
     kind: function (b, id, v) { view.kind = v; draw(); },
+    literal: function () { view.exact = view.q.trim(); meant = {}; search(); },
+    meant: function (b, id, v) {
+      var e = document.getElementById("q");
+      view.q = e.value = v;
+      search();
+      e.focus();
+    },
     again: function () { search(); },
     keep: function (b, id) {
       var p = findPerson(id), on = !Store.person(id);
