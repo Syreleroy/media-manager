@@ -95,7 +95,8 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 - Fotos von Personen / Photos of people: [Wikimedia Commons](https://commons.wikimedia.org), Lizenz je Datei / license per file
 - Bücher mit Cover / Books with covers: [Open Library](https://openlibrary.org)
 - Beschreibungen / Descriptions: [Wikipedia](https://de.wikipedia.org), CC BY-SA 4.0
-- Podcasts: [fyyd](https://fyyd.de) und die Bilder aus den Feeds der Podcasts / and the pictures from the podcast feeds
+- Deutsche Bücher / German books: [Deutsche Nationalbibliothek](https://www.dnb.de/sru), CC0
+- Podcasts: [fyyd](https://fyyd.de), [gpodder.net](https://gpodder.net) und die Bilder aus den Feeds der Podcasts / and the pictures from the podcast feeds
 - Übersetzer / Translator: [bergamot-translator](https://github.com/browsermt/bergamot-translator), [Firefox Translations](https://github.com/mozilla/translations), Mozilla Public License 2.0
 - Bewertungen / Ratings: Wikidata, TVmaze, Open Library
 - Schrift / Font: Inter (SIL Open Font License, `fonts/LICENSE.txt`). Symbole / Icons: Lucide (ISC)

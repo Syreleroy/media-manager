@@ -9,7 +9,7 @@
   function out(url, name) { return '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + name + "</a>"; }
   function sources() {
     return T("Serien und Anime von {0}, Lizenz {1}.", out("https://www.tvmaze.com", "TVmaze"), BYSA) + " " + T("Manga von {0} und den dort genannten Seiten AniList, Anime-Planet, Kitsu, MangaUpdates, MyAnimeList und Shikimori.", out("https://mangabaka.org", "MangaBaka")) + " "
-      + T("Filme, Podcasts, Spiele und Personen von {0}, Fotos von Wikimedia Commons.", out("https://www.wikidata.org", "Wikidata")) + " " + T("Bücher mit Cover von {0}.", out("https://openlibrary.org", "Open Library")) + " " + T("Podcasts mit Bild von {0}.", out("https://fyyd.de", "fyyd")) + " "
+      + T("Filme, Podcasts, Spiele und Personen von {0}, Fotos von Wikimedia Commons.", out("https://www.wikidata.org", "Wikidata")) + " " + T("Bücher mit Cover von {0}.", out("https://openlibrary.org", "Open Library")) + " " + T("Deutsche Bücher von der {0}.", out("https://www.dnb.de", "Deutschen Nationalbibliothek")) + " " + T("Podcasts mit Bild von {0}.", out("https://fyyd.de", "fyyd") + ", " + out("https://gpodder.net", "gpodder.net")) + " "
       + T("Beschreibungen von {0}, Lizenz {1}.", out("https://" + LANG + ".wikipedia.org", "Wikipedia"), BYSA) + " " + T("Bewertungen von IMDb, Rotten Tomatoes und Metacritic stehen so in Wikidata und können älter sein.") + " "
       + T("Wikidata hat keine Cover. Bei Filmen, Podcasts und Spielen erscheint der Schriftzug von Wikimedia Commons, wenn es einen gibt. Unter „Angaben ändern“ kannst du ein eigenes Bild hinzufügen.");
   }
@@ -455,7 +455,7 @@
   }
   // ---------- Hinzufügen und Stöbern ----------
   function pageAdd() {
-    return '<h1>' + T("Titel hinzufügen") + '</h1><label class="search">' + icon("search") + '<input type="search" id="q" placeholder="' + T("Titel suchen") + '" aria-label="' + T("Titel suchen") + '" autocomplete="off" autocorrect="off" enterkeyhint="search" value="' + esc(view.q) + '"></label>'
+    return '<h1>' + T("Titel hinzufügen") + '</h1><label class="search">' + icon("search") + '<input type="search" id="q" placeholder="' + T("Titel oder Person suchen") + '" aria-label="' + T("Titel oder Person suchen") + '" autocomplete="off" autocorrect="off" enterkeyhint="search" value="' + esc(view.q) + '"></label>'
       + '<div class="chips">' + chip(T("Alle"), !view.kind, "kind", "") + KINDS.map(function (k) { return chip(T(MANY[k]), view.kind === k, "kind", k); }).join("") + '</div><div id="hits"></div>'
       + '<details class="hand"' + (view.kind === "Spiel" ? " open" : "") + '><summary>' + T("Von Hand eintragen") + '</summary><form data-form="new">' + fields({ title: view.q, kind: view.kind || "Film" }) + '<button class="primary">' + T("Zur Watchlist hinzufügen") + '</button></form></details>';
   }
@@ -475,12 +475,56 @@
       Sources.search[k](q).then(function (r) { view.hits[key] = { part: r.part, list: r.filter(function (h) { return h.title; }) }; }, function () { view.hits[key] = { error: true }; })
         .then(function () { if (mine === turn) drawHits(); });
     });
+    lookUp(q);
     drawHits();
   }
-  function list(kind) { var r = view.hits[kind + "|"]; return r && r.list || []; }
+  // Wer einen Namen sucht, sieht auch die Person und ihre Filme, Serien und Bücher.
+  // Bekannte Personen liegen in der App. Nach anderen fragt die App nur, wenn es nach Vor- und Nachname aussieht.
+  var asked = {};
+  function nameWords(t) { return fold(t).replace(/[^0-9a-z\u00df-\uffff]+/g, " ").trim().split(" "); }
+  function named(p, q) { // ein einzelnes Wort muss ganz im Namen stehen, sonst kommt bei "dark" auch "Darko"
+    var has = nameWords(p.name), want = nameWords(q);
+    return want.every(function (w, n) { return has.some(function (h) { return h === w || want.length > 1 && n === want.length - 1 && w.length > 1 && h.indexOf(w) === 0; }); });
+  }
+  function whole(p, q) { return nameWords(q).length > 1 || nameWords(p.name).length === 1; }
+  function lookUp(q) {
+    var key = fold(q), near;
+    if (q.length < 3 || asked[key] && !asked[key].error) return;
+    near = nearPeople(q).filter(function (p) { return named(p, q); }).slice(0, 3);
+    asked[key] = { near: near.length > 0, list: near };
+    if (near.length) { if (whole(near[0], q)) loadPerson(near[0].id); return; }
+    if (nameWords(q).length < 2 || nameWords(q).length > 4) return;
+    asked[key].wait = true;
+    Sources.people(q, true).then(function (r) {
+      asked[key] = { near: window.pageYOffset < 40, list: r.filter(function (p) { return named(p, q); }).slice(0, 3) };
+      asked[key].list.forEach(function (p) { if (!findPerson(p.id)) view.people = (view.people || []).concat(p); });
+      if (asked[key].list.length) loadPerson(asked[key].list[0].id);
+    }, function () { asked[key] = { error: true, list: [] }; }).then(function () { if (fold(view.q.trim()) === key) drawHits(); });
+  }
+  function personHits(who, q) {
+    if (!who || !who.list.length) return "";
+    var p = who.list[0], got = persons[p.id], max = view.kind ? 40 : 6, works;
+    var html = "<h2>" + T("Personen") + "</h2>" + who.list.map(function (x) {
+      return '<a class="who" href="' + link("p/" + x.id) + '">' + photo(x) + "<span><strong>" + esc(x.name) + "</strong>" + (x.role ? "<br>" + esc(roles(x)) : "") + "</span>" + icon("right") + "</a>";
+    }).join("");
+    if (!whole(p, q) || !got || got.error) return html;
+    html += "<h2>" + T("Von und mit {0}", esc(p.name)) + "</h2>";
+    if (!got.works) return html + ghosts(3);
+    works = got.works.filter(function (w) { return !view.kind || w.kind === view.kind; }).map(function (w) { // die Suche nach Titeln kennt oft auch das Cover
+      var twin = w.cover ? null : list(w.kind, q).filter(function (h) { return h.cover && same(h, w); })[0];
+      return twin ? Object.assign({}, twin, { extra: w.extra }) : w;
+    });
+    if (!works.length) return html + '<p class="quiet">' + T("Dazu ist hier nichts eingetragen.") + "</p>";
+    return html + '<div class="hits">' + works.slice(0, max).map(hit).join("") + "</div>"
+      + (works.length > max ? '<a class="more all" href="' + link("p/" + p.id) + '">' + T("Alles von {0}", esc(p.name)) + icon("right") + "</a>" : "");
+  }
+  function list(kind, q) { var r = view.hits[kind + "|" + (q || "").toLowerCase()]; return r && r.list || []; }
+  function same(a, b) { return a.src === b.src || a.kind === b.kind && nameWords(a.title).join(" ") === nameWords(b.title).join(" "); }
   function drawHits() {
     var box = document.getElementById("hits"), q = view.q.trim();
     if (!box) return;
+    var who = q.length > 2 ? asked[fold(q)] : null, star = who && who.list[0] && whole(who.list[0], q) && persons[who.list[0].id];
+    var shown = star && star.works ? star.works.filter(function (w) { return !view.kind || w.kind === view.kind; }).slice(0, view.kind ? 40 : 6) : [];
     var parts = (view.kind ? [view.kind] : KINDS).filter(function (k) { return Sources.search[k]; }).map(function (k) {
       var r = view.hits[k + "|" + q.toLowerCase()] || { wait: true }, head = "<h2>" + (q ? T(MANY[k]) : T("Beliebt: {0}", T(MANY[k]))) + "</h2>";
       if (r.wait) { // Bekannte Titel liegen in der App, die übrigen kommen gleich dazu
@@ -488,13 +532,17 @@
         near = (r.list && r.list.length ? r.list : near).slice(0, view.kind ? 12 : 4);
         return head + (near.length ? '<div class="hits">' + near.map(hit).join("") + "</div>" : "") + ghosts(view.kind ? 6 : near.length ? 1 : 2);
       }
+      if (r.error && shown.length && !view.kind) return ""; // die Person ist gefunden, das reicht
       if (r.error) return head + '<p class="quiet">' + T("{0} lassen sich gerade nicht laden.", T(MANY[k])) + ' <button type="button" class="more" data-do="again">' + T("Noch einmal versuchen") + '</button></p>';
       if (!r.list.length && !q) return view.kind ? '<p class="quiet">' + T("Gib oben einen Namen ein, um {0} zu suchen.", T(MANY[k])) + "</p>" : "";
       if (!r.list.length) return view.kind ? head + '<p class="quiet">' + T("Nichts gefunden. Prüfe die Schreibweise oder trag den Titel von Hand ein.") + '</p>' : "";
-      var max = view.kind ? 40 : 4;
-      return head + '<div class="hits">' + r.list.slice(0, max).map(hit).join("") + "</div>"
-        + (r.list.length > max ? '<button type="button" class="more all" data-do="kind" data-v="' + k + '">' + T("Mehr {0}", T(MANY[k])) + icon("right") + "</button>" : "");
+      var max = view.kind ? 40 : 4, left = r.list.filter(function (h) { return !shown.some(function (w) { return same(h, w); }); }); // was schon bei der Person steht, nicht noch einmal
+      if (!left.length) return "";
+      return head + '<div class="hits">' + left.slice(0, max).map(hit).join("") + "</div>"
+        + (left.length > max ? '<button type="button" class="more all" data-do="kind" data-v="' + k + '">' + T("Mehr {0}", T(MANY[k])) + icon("right") + "</button>" : "");
     }).join("");
+    var people = personHits(who, q); // wer schon weiter unten liest, dem verrutscht nichts
+    parts = who && who.near ? people + (people && parts ? '<div class="gap">' + parts + "</div>" : parts) : parts + people;
     var all = Object.keys(view.hits).filter(function (k) { return k.split("|")[1] === q.toLowerCase() && (!view.kind || k.indexOf(view.kind + "|") === 0); }).map(function (k) { return view.hits[k]; });
     if (q && !all.some(function (r) { return r.wait; })) say(amount(all.reduce(function (n, r) { return n + (r.list || []).length; }, 0), "Treffer", "Treffer"));
     box.innerHTML = parts || '<p class="quiet">' + T("Nichts gefunden. Prüfe die Schreibweise oder trag den Titel von Hand ein.") + '</p>';
@@ -611,11 +659,13 @@
       persons[id] = p;
       view.hits["person|" + id] = { list: p.works };
       if (path() === "p/" + id) draw(true);
+      if (path() === "neu") drawHits();
     }
     Sources.person(id, show).then(show).catch(function () {
       if (persons[id].name) return; // das Wichtigste steht schon da
       persons[id] = { error: true };
       if (path() === "p/" + id) draw(true);
+      if (path() === "neu") drawHits();
     });
   }
 
@@ -1208,8 +1258,9 @@
     if (img.tagName !== "IMG" || !box) return;
     box.removeChild(img);
     if (!box.classList.contains("cover") && !box.classList.contains("photo") || !/^https:/.test(img.src)) return;
-    var one = { box: box, src: img.src, policy: img.referrerPolicy || "", logo: box.classList.contains("logo"), tries: 0, busy: false };
+    var one = { box: box, src: img.src, policy: img.referrerPolicy || "", logo: box.classList.contains("logo"), square: box.classList.contains("square"), tries: 0, busy: false };
     box.classList.remove("logo");
+    box.classList.remove("square"); // sonst bleibt das Symbol versteckt
     forget(one.src);
     missing.push(one);
     retry(one);
@@ -1228,6 +1279,7 @@
     img.onload = function () {
       missing.splice(missing.indexOf(one), 1);
       if (one.logo) one.box.classList.add("logo");
+      if (one.square) one.box.classList.add("square");
       one.box.appendChild(img);
     };
     img.onerror = function () { one.busy = false; forget(one.src); if (one.tries < 3) retry(one); };

@@ -382,3 +382,12 @@ html[data-contrast=more] .glow:after { background: rgba(0, 0, 0, .82); }
 }
 @media (max-width: 359px) { .hero .cover.mid { width: 116px; } }
 .hero h1 { -webkit-hyphens: manual; hyphens: manual; }
+
+/* Personen in der Suche */
+.who { display: flex; align-items: center; min-height: 72px; padding: 8px 0; border-bottom: 1px solid var(--thin); }
+.who .photo { flex: none; width: 56px; margin-right: 14px; }
+.who span { flex: 1; min-width: 0; color: var(--soft); font-size: 0.9375rem; line-height: 1.35; }
+.who strong { color: var(--ink); font-size: 1rem; }
+.who > .i { flex: none; margin-left: 10px; color: var(--soft); }
+.who:active { opacity: .55; }
+#hits > .gap { margin-top: 30px; }

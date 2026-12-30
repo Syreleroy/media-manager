@@ -2,6 +2,8 @@
 // TVmaze (Serien, Anime): CC BY-SA 4.0, mit Nennung und Link, https://www.tvmaze.com/api
 // MangaBaka (Manga): private Nutzung mit Nennung und Link, https://mangabaka.org/developers/concepts/license-and-attribution
 // Wikidata (Filme, Podcasts, Spiele, Personen): CC0, https://www.wikidata.org/wiki/Wikidata:Licensing
+// Deutsche Nationalbibliothek (deutsche Bücher): CC0, https://www.dnb.de/sru
+// fyyd und gpodder.net (Podcasts): offene Verzeichnisse
 // Open Library (Bücher, Cover für Bücher und Manga): https://openlibrary.org/dev/docs/api/covers
 var Sources = (function () {
   var WIKI = "https://www.wikidata.org/w/api.php?format=json&origin=*&";
@@ -210,7 +212,7 @@ var Sources = (function () {
         var german = list(m.editions && m.editions.docs)[0] || {}, art = german.cover_i || m.cover_i;
         return { src: "ol:" + m.key, kind: "Buch", title: german.title || m.title, year: String(m.first_publish_year || ""),
           cover: art ? "https://covers.openlibrary.org/b/id/" + art + "-M.jpg" : "", link: "https://openlibrary.org" + m.key,
-          total: m.number_of_pages_median || null, genres: genres(m.subject), by: list(m.author_name).slice(0, 2).join(", "), text: "" };
+          total: m.number_of_pages_median || null, genres: genres(m.subject), by: list(m.author_name).slice(0, 2).join(", ").replace(/\s*\[?(Herausgeber|Verfasser|Übersetzer)\]/g, ""), text: "" };
       });
     });
   }
@@ -260,19 +262,106 @@ var Sources = (function () {
     };
   }
 
-  // fyyd.de, ein offenes Verzeichnis für Podcasts. Das Bild kommt aus dem Feed des Podcasts, so wie in jeder Podcast-App.
-  function fyyd(q) {
-    return getJson("https://api.fyyd.de/0.2/search/podcast?count=30&title=" + encodeURIComponent(q)).then(function (d) {
-      return list(d.data).filter(function (p) { return p.title; }).map(function (p) {
-        return { src: "fy:" + p.id, kind: "Podcast", title: plain(p.title), year: "", cover: /^https:/.test(p.imgURL || "") ? p.imgURL : "", link: p.url_fyyd || "https://fyyd.de", by: plain(p.author), text: brief(plain(p.description || p.subtitle)) };
+  // Deutsche Nationalbibliothek: kennt alle Bücher, die in Deutschland erscheinen. Angaben CC0, https://www.dnb.de/sru
+  // Eine Zeile je Auflage, deshalb hier zu einem Buch je Titel und Autor zusammengefasst.
+  function national(q) {
+    var words = key(q).trim().split(" "), raw = q.replace(/[^0-9A-Za-z\u00C0-\u024F]+/g, " ").trim().split(" ");
+    if (!raw[0]) return Promise.resolve([]);
+    var ask = raw.map(function (w) { return 'WOE="' + w + '"'; }).join(" and ") + " and mat=books and spr=ger", timer;
+    var load = fetch("https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=60&query=" + encodeURIComponent(ask)).then(function (r) {
+      if (!r.ok) throw new Error("Antwort " + r.status);
+      return r.text();
+    });
+    return Promise.race([load, new Promise(function (_, no) { timer = setTimeout(function () { no(new Error("Zeit abgelaufen")); }, 12000); })]).then(function (xml) {
+      clearTimeout(timer);
+      var doc = new DOMParser().parseFromString(xml, "text/xml"), found = {}, order = [];
+      if (!doc.getElementsByTagNameNS("*", "numberOfRecords").length) throw new Error("Fehler der Quelle");
+      [].forEach.call(doc.getElementsByTagNameNS("*", "recordData"), function (rec) {
+        function all(name) { return [].map.call(rec.getElementsByTagNameNS("*", name), function (e) { return e.textContent.replace(/[\u0080-\u009f]/g, "").trim(); }); }
+        var full = (all("title")[0] || "").replace(/^\[[^\]]*\]\s*;\s*/, "").split(" / ")[0], at = full.indexOf(" : ");
+        var title = (at < 0 ? full : full.slice(0, at)).trim(), sub = at < 0 ? "" : full.slice(at + 3).trim(), subject = all("subject").join(" ");
+        var pages = Number((/(\d+) (?:Seiten|S\.)/.exec(all("format").join(" ")) || [])[1]) || 0, ids = all("identifier"), id = "", isbn = "";
+        [].forEach.call(rec.getElementsByTagNameNS("*", "identifier"), function (e) { if (/IDN/.test(e.getAttribute("xsi:type") || "")) id = e.textContent.trim(); });
+        ids.forEach(function (i) { var m = /^97[89][-0-9]{10,14}/.exec(i); if (m && !isbn) isbn = m[0].replace(/-/g, ""); });
+        var makers = all("creator"), writers = makers.filter(function (m) { return /\[Verfasser\]|^[^[]*$/.test(m); });
+        var by = (writers.length ? writers : makers.filter(function (m) { return !/\[(Übersetzer|Erzähler|Illustrator)/.test(m); })).slice(0, 2).map(function (m) {
+          var p = m.replace(/\s*\[.*$/, "").split(", ");
+          return p.length === 2 ? p[1] + " " + p[0] : p[0];
+        }).join(", ").replace(/\s*\[?(Herausgeber|Verfasser|Mitwirkender)\]/g, "");
+        var year = (/\d{4}/.exec(all("date")[0] || "") || [""])[0], k = key(title) + "|" + key(by.split(", ")[0]), old = found[k];
+        // Hefte, Schulmaterial, Hörbücher und Fanartikel sind keine Bücher zum Eintragen.
+        if (!id || !title || pages < 16 || /(^| )S Schulb/.test(subject) || /hörbuch|kalender 20|notizbuch|lektürehilfe|textanalyse/i.test(full)) return;
+        if (!words.every(function (w) { return (key(full) + key(by)).indexOf(" " + w) >= 0; })) return;
+        if (old) {
+          old.count++;
+          if (year && year < old.year) old.year = year;
+          if (isbn) old.isbns.push(isbn);
+          return;
+        }
+        order.push(found[k] = { src: "dnb:" + id, kind: "Buch", title: title, year: year, cover: "", link: "https://d-nb.info/" + id, total: pages, genres: genres(sub), by: by, text: sub, isbns: isbn ? [isbn] : [], count: 1, sure: writers.length > 0 });
       });
+      function rank(h) { return key(h.title) === key(q) ? 3 : words.every(function (w) { return key(h.by).indexOf(" " + w) >= 0; }) ? 2 : key(h.title).indexOf(key(q).slice(0, -1)) === 0 ? 1 : 0; }
+      return order.map(function (h, n) { return { h: h, n: n, r: rank(h) }; }).sort(function (a, b) { return b.r - a.r || b.h.count - a.h.count || a.n - b.n; }).slice(0, 30).map(function (x) { return x.h; });
+    }, function (e) { clearTimeout(timer); throw e; });
+  }
+  function isbnCovers(hits) { // Bilder darf die Nationalbibliothek nicht weitergeben, viele hat Open Library
+    var want = [];
+    hits.forEach(function (h) { if (!h.cover) want = want.concat(h.isbns.slice(0, 2)); });
+    if (!want.length) return Promise.resolve(hits);
+    return getJson("https://openlibrary.org/search.json?limit=40&fields=isbn,cover_i&q=" + encodeURIComponent("isbn:(" + want.slice(0, 40).join(" OR ") + ")"), true, 6000).then(function (d) {
+      var art = {};
+      list(d.docs).forEach(function (m) { if (m.cover_i) list(m.isbn).forEach(function (i) { art[i] = m.cover_i; }); });
+      hits.forEach(function (h) { h.isbns.forEach(function (i) { if (!h.cover && art[i]) h.cover = "https://covers.openlibrary.org/b/id/" + art[i] + "-M.jpg"; }); });
+      return hits;
+    }, function () { return hits; });
+  }
+  function germanBooks(q) {
+    if (LANG !== "de") return openLibrary(q, 15);
+    var words = key(q).trim().split(" ");
+    function none() { return null; }
+    return Promise.all([openLibrary(q, 15).catch(none), national(q).then(isbnCovers).catch(none)]).then(function (r) {
+      if (!r[0] && !r[1]) throw new Error("Bücher nicht erreichbar");
+      var mine = list(r[1]).filter(function (h, n, all) { return h.sure || !all.concat(list(r[0])).some(function (o) { return o !== h && o.by && (o.sure || !o.isbns) && key(o.title) === key(h.title); }); }), fits = [], loose = [], out;
+      function same(a, b) { return key(a.title) === key(b.title) && key(a.by.split(", ")[0]).trim().split(" ").pop() === key(b.by.split(", ")[0]).trim().split(" ").pop(); }
+      list(r[0]).forEach(function (h) { // Open Library findet auch nur Ähnliches, das kommt nach hinten
+        var twin = mine.filter(function (d) { return same(d, h); })[0];
+        if (twin) { h.total = h.total || twin.total; h.cover = h.cover || twin.cover; mine.splice(mine.indexOf(twin), 1); }
+        (twin || words.every(function (w) { return (key(h.title) + key(h.by)).indexOf(" " + w) >= 0; }) ? fits : loose).push(h);
+      });
+      function rank(h) { return key(h.title) === key(q) ? 1 : 0; }
+      out = fits.concat(mine).map(function (h, n) { return { h: h, n: n }; }).sort(function (a, b) { return rank(b.h) - rank(a.h) || a.n - b.n; }).map(function (x) { return x.h; }).concat(loose);
+      out.part = !r[0] || !r[1];
+      return out;
+    });
+  }
+
+  // gpodder.net, ein zweites offenes Verzeichnis für Podcasts, https://gpoddernet.readthedocs.io
+  function gpodder(q) {
+    return getJson("https://gpodder.net/search.json?q=" + encodeURIComponent(q), true, 8000).then(function (d) {
+      return list(d).filter(function (p) { return p.title && p.url; }).map(function (p) {
+        return { src: "gp:" + p.url, kind: "Podcast", title: plain(p.title), year: "", cover: /^https:/.test(p.logo_url || "") ? p.logo_url : "", link: /^https?:/.test(p.website || "") ? p.website : "https://gpodder.net", by: plain(p.author), text: brief(plain(p.description)) };
+      });
+    });
+  }
+  // fyyd.de, ein offenes Verzeichnis für Podcasts. Das Bild kommt aus dem Feed des Podcasts, so wie in jeder Podcast-App.
+  function fyyd(q, field) {
+    return getJson("https://api.fyyd.de/0.2/search/podcast?count=30&" + (field || "title") + "=" + encodeURIComponent(q)).then(function (d) {
+      return list(d.data).filter(function (p) { return p.title; }).map(function (p) {
+        return { src: "fy:" + p.id, kind: "Podcast", title: plain(p.title), year: "", cover: /^https:/.test(p.imgURL || "") ? p.imgURL : "", link: p.url_fyyd || "https://fyyd.de", by: plain(p.author), text: brief(plain(p.description || p.subtitle)), de: /^de/i.test(p.language || "") };
+      });
+    });
+  }
+  function fyydAll(q) { // "title" sucht nur im Namen, "term" auch bei den Leuten, die ihn machen
+    return Promise.all([fyyd(q), fyyd(q, "term").catch(function () { return []; })]).then(function (r) {
+      var have = {};
+      return r[0].concat(r[1]).filter(function (p) { return !have[p.src] && (have[p.src] = true); });
     });
   }
   function podcasts(q) {
     var words = key(q).trim().split(" ");
-    return Promise.all([known("Podcast")(q).catch(function () { return null; }), fyyd(q).catch(function () { return null; })]).then(function (r) {
+    return Promise.all([known("Podcast")(q).catch(function () { return null; }), fyydAll(q).catch(function () { return null; }), gpodder(q).catch(function () { return []; })]).then(function (r) {
       if (!r[0] && !r[1]) throw new Error("Podcasts nicht erreichbar");
-      var out = list(r[0]), more = list(r[1]), used = {};
+      var out = list(r[0]), more = list(r[1]), used = {}, have = {};
       out = out.map(function (h) {
         var twin = more.filter(function (p) { return key(p.title) === key(h.title); })[0];
         if (!twin) return h;
@@ -280,9 +369,19 @@ var Sources = (function () {
         return Object.assign({}, h, { cover: twin.cover, by: twin.by, text: twin.text });
       });
       more.forEach(function (p) { // fyyd findet auch Wortteile, "lanz" in "Pflanzen"
-        if (!used[p.src] && words.every(function (w) { return key(p.title).indexOf(" " + w) >= 0; })) out.push(p);
+        var where = key(p.title) + key(p.by);
+        have[key(p.title)] = true;
+        if (!used[p.src] && words.every(function (w) { return where.indexOf(" " + w) >= 0; })) out.push(p);
       });
-      out.sort(function (a, b) { return (key(b.title) === key(q)) - (key(a.title) === key(q)); });
+      out.forEach(function (h) { have[key(h.title)] = true; });
+      r[2].forEach(function (p) { // nur, was in den anderen Verzeichnissen fehlt
+        var where = key(p.title) + key(p.by);
+        if (have[key(p.title)] || !words.every(function (w) { return where.indexOf(" " + w) >= 0; })) return;
+        have[key(p.title)] = true;
+        out.push(p);
+      });
+      function rank(h) { return (key(h.title) === key(q) ? 2 : 0) + (LANG === "de" && h.de ? 1 : 0); } // genauer Name zuerst, dann deutsche
+      out.sort(function (a, b) { return rank(b) - rank(a); });
       out.part = !r[0] || !r[1] || r[0].part;
       return out;
     });
@@ -294,7 +393,7 @@ var Sources = (function () {
 
   var find = {
     Film: known("Film"), Serie: tvmaze("Serie"), Anime: tvmaze("Anime"), Manga: mangas,
-    Buch: function (q) { return openLibrary(q, 15); }, Podcast: podcasts, Spiel: known("Spiel")
+    Buch: germanBooks, Podcast: podcasts, Spiel: known("Spiel")
   };
   // Ohne Suchwort kommt eine feste Auswahl aus beliebt.js, ganz ohne Anfrage. Für Podcasts gibt es keine.
   var search = {};
@@ -528,12 +627,12 @@ var Sources = (function () {
   var FILMS = "VALUES ?t { " + CLASSES.Film.map(function (c) { return "wd:" + c; }).join(" ") + " } ";
   // Schauspiel, Synchronsprechen, Regie, Drehbuch, Schreiben, Manga
   var JOBS = ["Q33999", "Q10800557", "Q10798782", "Q2405480", "Q622807", "Q2526255", "Q3455803", "Q28389", "Q36180", "Q6625963", "Q482980", "Q191633", "Q715301"];
-  function people(q) {
+  function people(q, any) { // "any": alle Menschen, sonst nur Berufe aus Film, Buch und Manga
     var words = q.replace(/[^0-9A-Za-z\u00C0-\uFFFF]+/g, " ").trim();
     if (!words) return Promise.resolve([]);
     return ask('SELECT ?p ?pLabel ?pDescription ?links (SAMPLE(?i) AS ?img) WHERE { ' + ORDER
       + 'SERVICE wikibase:mwapi { bd:serviceParam wikibase:endpoint "www.wikidata.org"; wikibase:api "Generator"; mwapi:generator "search"; mwapi:gsrlimit "30"; mwapi:gsrsearch "'
-      + words + " haswbstatement:" + JOBS.map(function (j) { return "P106=" + j; }).join("|") + '". ?title wikibase:apiOutput mwapi:title. } '
+      + words + " haswbstatement:" + (any ? "P31=Q5" : JOBS.map(function (j) { return "P106=" + j; }).join("|")) + '". ?title wikibase:apiOutput mwapi:title. } '
       + 'BIND(IRI(CONCAT("http://www.wikidata.org/entity/", ?title)) AS ?p) ?p wikibase:sitelinks ?links. OPTIONAL { ?p wdt:P18 ?i } ' + LABEL
       + "} GROUP BY ?p ?pLabel ?pDescription ?links ORDER BY DESC(?links)").then(function (r) {
       function fits(x) { return words.toLowerCase().split(" ").every(function (w) { return x.name.toLowerCase().indexOf(w) >= 0; }) ? 1 : 0; }
@@ -568,16 +667,16 @@ var Sources = (function () {
     });
   }
   var KIND = { Film: CLASSES.Film, Serie: ["Q5398426", "Q1259759"], Anime: ["Q63952888", "Q100269041"], Manga: CLASSES.Manga,
-    Buch: ["Q7725634", "Q47461344", "Q8261", "Q277759", "Q571"], Spiel: ["Q7889"] };
+    Buch: ["Q7725634", "Q47461344", "Q8261", "Q277759", "Q571"], Spiel: ["Q7889"], Podcast: ["Q24634210"] };
   function works(id) {
     return ask("SELECT ?w ?wLabel ?kind ?links (MIN(YEAR(?d)) AS ?year) (SAMPLE(?l) AS ?logo) (SAMPLE(?im) AS ?imdb) (SAMPLE(?a) AS ?ani) (SAMPLE(?o) AS ?ol) (GROUP_CONCAT(DISTINCT ?role) AS ?roles) WHERE { "
-      + 'VALUES (?x ?role) { (wdt:P161 "Schauspiel") (wdt:P725 "Stimme") (wdt:P57 "Regie") (wdt:P58 "Drehbuch") (wdt:P50 "Geschrieben") (wdt:P170 "Idee") } VALUES (?t ?kind) { '
+      + 'VALUES (?x ?role) { (wdt:P161 "Schauspiel") (wdt:P725 "Stimme") (wdt:P57 "Regie") (wdt:P58 "Drehbuch") (wdt:P50 "Geschrieben") (wdt:P170 "Idee") (wdt:P162 "Produktion") (wdt:P86 "Musik") (wdt:P371 "Moderation") (wdt:P110 "Illustration") (wdt:P287 "Gestaltung") } VALUES (?t ?kind) { '
       + Object.keys(KIND).map(function (k) { return KIND[k].map(function (c) { return "(wd:" + c + ' "' + k + '")'; }).join(" "); }).join(" ")
       + " } ?w ?x wd:" + id + "; wdt:P31 ?t; wikibase:sitelinks ?links. OPTIONAL { ?w wdt:P577|wdt:P580 ?d } OPTIONAL { ?w wdt:P154 ?l } OPTIONAL { ?w wdt:P345 ?im } OPTIONAL { ?w wdt:P8731 ?a } OPTIONAL { ?w wdt:P648 ?o } "
       + LABEL + "} GROUP BY ?w ?wLabel ?kind ?links ORDER BY DESC(?links) LIMIT 60").then(function (r) {
       var seen = {};
       return r.filter(function (x) {
-        if (seen[x.w] || /^Q\d+$/.test(x.wLabel)) return false;
+        if (seen[x.w] || /^Q\d+$/.test(x.wLabel) || /porn|orgasm|blowjob|xxx/i.test(x.wLabel)) return false;
         return (seen[x.w] = true);
       }).map(function (x) {
         var q = tail(x.w), show = x.kind === "Serie" || x.kind === "Anime";
