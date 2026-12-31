@@ -3,7 +3,7 @@ var KINDS = ["Film", "Serie", "Anime", "Manga", "Buch", "Podcast", "Spiel"];
 var STATES = ["Watchlist", "In-progress", "Completed", "Dropped"];
 
 var Store = (function () {
-  var KEY = "media-manager", items = [], people = [], gone = {}, meta = { backup: "" };
+  var KEY = "media-manager", items = [], people = [], lists = [], log = {}, gone = {}, meta = { backup: "" };
   var listener = null, loose = false; // nur für Fassungen, die zusätzlich woanders speichern
 
   function text(v, max) { return typeof v === "string" ? v.slice(0, max) : typeof v === "number" ? String(v) : ""; }
@@ -36,6 +36,22 @@ var Store = (function () {
     if (!p || !/^Q\d+$/.test(p.id) || !text(p.name, 200)) return null;
     return { id: p.id, name: text(p.name, 200), role: text(p.role, 200), photo: text(p.photo, 300), added: Number(p.added) || 0 };
   }
+  function cleanList(l) { // eigene Liste: Name und Kennungen der Titel
+    if (!l || !text(l.name, 60).trim()) return null;
+    var seen = {};
+    return { id: text(l.id, 80).replace(/[^\w-]/g, "") || newId(), name: text(l.name, 60).trim(), changed: Number(l.changed) || Date.now(),
+      items: (Array.isArray(l.items) ? l.items : []).filter(function (i) { return typeof i === "string" && !seen[i] && (seen[i] = 1); }).slice(0, 2000) };
+  }
+  function cleanLog(d) { // je Tag: wie viele Folgen, Kapitel, Seiten oder Stunden und wie viele Minuten
+    var out = {};
+    Object.keys(d && typeof d === "object" ? d : {}).forEach(function (k) {
+      var one = {};
+      if (!day(k) || !d[k] || typeof d[k] !== "object") return;
+      KINDS.concat("min").forEach(function (n) { if (count(d[k][n])) one[n] = count(d[k][n]); });
+      if (Object.keys(one).length) out[k] = one;
+    });
+    return out;
+  }
   function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
   function today() {
     var d = new Date();
@@ -49,6 +65,8 @@ var Store = (function () {
       var d = raw ? JSON.parse(raw) : {};
       items = (Array.isArray(d.items) ? d.items : []).map(clean).filter(Boolean);
       people = (Array.isArray(d.people) ? d.people : []).map(cleanPerson).filter(Boolean);
+      lists = (Array.isArray(d.lists) ? d.lists : []).map(cleanList).filter(Boolean);
+      log = cleanLog(d.log);
       gone = d.gone && typeof d.gone === "object" ? d.gone : {};
       meta = { backup: text(d.backup, 10) };
     } catch (e) {
@@ -61,7 +79,7 @@ var Store = (function () {
   function save(quiet) {
     if (listener && !quiet) setTimeout(listener, 0);
     try {
-      localStorage.setItem(KEY, JSON.stringify({ app: "media-manager", version: 1, backup: meta.backup, gone: gone, items: items, people: people }));
+      localStorage.setItem(KEY, JSON.stringify({ app: "media-manager", version: 1, backup: meta.backup, gone: gone, items: items, people: people, lists: lists, log: log }));
       return true;
     } catch (e) { return loose; }
   }
@@ -108,10 +126,21 @@ var Store = (function () {
     var now = Math.max(0, item.now + by);
     if (item.total) now = Math.min(now, item.total);
     var change = { now: now };
+    count_(item, now - item.now);
     // Läuft ein Titel noch, ist er nach der neuesten Folge nicht fertig.
     if (by > 0 && item.total && now === item.total && item.run !== "läuft") change.state = "Completed";
     else if (item.state === "Watchlist" && now > 0 || item.state === "Completed" && by < 0) change.state = "In-progress";
     return update(id, change);
+  }
+  // Für die Statistik. Große Sprünge sind Nachgetragenes und zählen nicht als heute gesehen.
+  function count_(item, by) {
+    var t = today(), one = log[t] || {}, each = item.kind === "Spiel" ? 60 : item.kind === "Serie" || item.kind === "Anime" || item.kind === "Podcast" ? item.minutes || 0 : 0;
+    if (!by || Math.abs(by) > (item.kind === "Buch" ? 500 : 24)) return;
+    by = Math.max(by, -(one[item.kind] || 0)); // Zurücknehmen geht nur für heute
+    one[item.kind] = (one[item.kind] || 0) + by;
+    one.min = Math.max(0, (one.min || 0) + by * each);
+    log[t] = one;
+    if (!Object.keys(one).some(function (k) { return one[k]; })) delete log[t];
   }
   function remove(id) {
     var item = get(id);
@@ -177,6 +206,29 @@ var Store = (function () {
     save();
   }
 
+  // ---------- Eigene Listen ----------
+  function list(id) { return lists.filter(function (l) { return l.id === id; })[0]; }
+  function inList(l) { return l.items.map(get).filter(Boolean); } // gelöschte Titel bleiben gemerkt, falls „Rückgängig“ kommt
+  function keepLists(next) {
+    var was = lists;
+    lists = next;
+    if (save()) return true;
+    lists = was;
+    return false;
+  }
+  function addList(name, first) {
+    var l = cleanList({ name: name, items: first ? [first] : [] });
+    return l && keepLists([l].concat(lists)) ? l : null;
+  }
+  function changeList(id, change) {
+    return keepLists(lists.map(function (l) { return l.id === id ? cleanList(Object.assign({}, l, change, { changed: Date.now() })) || l : l; }));
+  }
+  function toggleInList(id, item) {
+    var has = list(id).items;
+    return changeList(id, { items: has.indexOf(item) >= 0 ? has.filter(function (i) { return i !== item; }) : [item].concat(has) });
+  }
+  function removeList(id) { var l = list(id); keepLists(lists.filter(function (x) { return x !== l; })); return l; }
+
   function person(id) { return people.filter(function (p) { return p.id === id; })[0]; }
   function keepPerson(p, on) {
     var before = people;
@@ -188,23 +240,37 @@ var Store = (function () {
   }
 
   function backupText(pictures) {
-    return JSON.stringify(Object.assign({ app: "media-manager", version: 1, saved: today(), items: items, people: people }, window.Profil ? { profile: Profil.get() } : {}, pictures ? { pictures: pictures } : {}), null, 1);
+    return JSON.stringify(Object.assign({ app: "media-manager", version: 1, saved: today(), items: items, people: people, lists: lists, log: log }, window.Profil ? { profile: Profil.get() } : {}, pictures ? { pictures: pictures } : {}), null, 1);
   }
   function markBackup() { meta.backup = today(); save(); }
   // Ergänzt neue Titel. Gibt es einen Titel schon, bleibt die zuletzt geänderte Fassung.
   function importText(raw) {
     var d = JSON.parse(raw);
     if (!d || d.app !== "media-manager" || !Array.isArray(d.items)) throw new Error("Falsche Datei");
-    var before = JSON.stringify(items), result = { added: 0, updated: 0 };
+    var before = JSON.stringify(items), result = { added: 0, updated: 0 }, now_ = {}, was = [lists, log];
     d.items.map(clean).filter(Boolean).forEach(function (n) {
       var old = get(n.id) || bySrc(n.src);
+      now_[n.id] = old ? old.id : n.id;
       if (!old) { if (gone[n.id]) { delete gone[n.id]; n.changed = Date.now(); } items.push(n); result.added++; }
       else if (n.changed > old.changed) { Object.assign(old, n, { id: old.id }); result.updated++; }
     });
     var known = people.slice();
     (Array.isArray(d.people) ? d.people : []).map(cleanPerson).filter(Boolean).forEach(function (p) { if (!person(p.id)) people.push(p); });
     tidyRanks();
-    if (!save()) { items = JSON.parse(before); people = known; throw new Error("Speicher voll"); }
+    lists = lists.slice();
+    (Array.isArray(d.lists) ? d.lists : []).map(cleanList).filter(Boolean).forEach(function (l) {
+      var old = list(l.id);
+      l.items = l.items.map(function (i) { return now_[i] || i; });
+      if (!old) lists.push(l); else if (l.changed > old.changed) lists[lists.indexOf(old)] = l;
+    });
+    log = Object.assign({}, log);
+    d.log = cleanLog(d.log);
+    Object.keys(d.log).forEach(function (t) { // derselbe Tag auf zwei Geräten: je Art zählt die größere Zahl
+      var a = log[t] || {}, b = d.log[t], one = {};
+      KINDS.concat("min").forEach(function (k) { if (a[k] || b[k]) one[k] = Math.max(a[k] || 0, b[k] || 0); });
+      log[t] = one;
+    });
+    if (!save()) { items = JSON.parse(before); people = known; lists = was[0]; log = was[1]; throw new Error("Speicher voll"); }
     if (window.Profil) Profil.take(d.profile);
     return result;
   }
@@ -240,5 +306,7 @@ var Store = (function () {
     ranked: ranked, freeRank: freeRank, setRank: setRank, moveRank: moveRank, placeRank: placeRank, backupText: backupText, importText: importText, markBackup: markBackup,
     lastBackup: function () { return meta.backup; }, today: today, reload: load, sync: sync,
     people: function () { return people; }, person: person, keepPerson: keepPerson,
+    lists: function () { return lists; }, list: list, inList: inList, addList: addList, changeList: changeList, toggleInList: toggleInList, removeList: removeList,
+    restoreList: function (l) { return keepLists([l].concat(lists)); }, log: function () { return log; },
     onSave: function (f) { listener = f; loose = true; } };
 })();

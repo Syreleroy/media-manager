@@ -38,11 +38,15 @@ Eine App für Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Du samm
 - **Übersetzer:** Englische Beschreibungen übersetzt die App auf dem Gerät selbst (ab iOS 16.4). Beim ersten Mal lädt sie dafür einmal rund 31 MB. Ältere Geräte bekommen einen Link zu Google Übersetzer.
 - **Manga:** Beim Titel steht, wann die Reihe begann und endete und wann der Anime dazu lief.
 - **Eigenes Bild:** Öffne bei einem Titel „Angaben ändern“ und wähle ein Bild von deinem Gerät.
-- **Profil:** Tippe unten rechts auf dein Bild. Dort wählst du Namen, Figur, Farbe oder ein eigenes Foto und findest Favoriten, Personen, Jahresrückblick und Einstellungen.
-- **Mehr Cover:** In den Einstellungen schaltest du Plakate von TMDB (mit eigenem kostenlosem Schlüssel) und Cover von MyAnimeList ein.
+- **Profil:** Auf dem Handy unten rechts, sonst links unten. Dort wählst du Namen, Figur, Farbe oder ein eigenes Foto und findest alle Einstellungen.
+- **Cover und Quellen:** In den Einstellungen schaltest du Buchcover von Apple Books, Cover von MyAnimeList und Plakate von TMDB (mit eigenem kostenlosem Schlüssel) ein.
 - **Sprache:** Stellst du im Profil unter „Einstellungen“ ein.
 - **Personen:** Suche Schauspieler, Regisseure, Autoren und Mangaka und füge ihre Titel hinzu. Auf dem Handy im Profil.
-- **Neues** zeigt neue Folgen, Manga-Kapitel und Filmstarts zu deinen Titeln, was gerade läuft und neue Kinofilme.
+- **Neuerscheinungen:** Neue Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Das Plus legt einen Titel auf deine Watchlist. Bücher und Podcasts kommen von Apple, erst wenn du das einschaltest. Auf dem Handy findest du die Seite unter „Kalender“.
+- **Kalender:** Zeigt neue Folgen und Filmstarts zu deinen Titeln und was du wann beendet hast. Mit „In den Kalender meines Geräts“ erinnert dich dein Gerät am Tag selbst.
+- **Benachrichtigungen:** Neues zu deinen Titeln steht oben auf dem Start. Im Profil unter „Benachrichtigungen“ schaltest du Mitteilungen ein. Sie kommen nur, solange die App offen ist oder wenn du sie öffnest.
+- **Listen:** Lege eigene Listen an und nimm auf der Seite eines Titels über „Liste“ Titel auf.
+- **Statistik:** Beendete Titel, Folgen, Stunden und aktive Tage. Folgen und Stunden zählt die App seit Version 1.30.
 - **Was heute?** auf dem Start mischt deine Watchlist wie einen Kartenstapel und zieht einen Titel.
 - **Sicherung:** Deine Titel liegen nur auf deinem Gerät. Speichere im Profil unter „Einstellungen“ ab und zu eine Sicherungsdatei. Damit holst du sie zurück oder nimmst sie auf ein anderes Gerät mit.
 - **Updates:** Gibt es eine neue Version, steht das oben in der App. Tippe auf „Aktualisieren“. Deine Titel bleiben erhalten.
@@ -83,7 +87,11 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 - **Your own picture:** Open "Edit details" on a title and choose a picture from your device.
 - **Language:** Choose it in the settings, which you find in your profile.
 - **People:** Search for actors, directors, authors and manga artists and add their titles. On phones, it's in your profile.
-- **What’s new** shows new episodes, manga chapters and movie releases for your titles, what is airing now and new movies in German cinemas.
+- **New releases:** New movies, TV shows, anime, manga, books, podcasts and games. The plus adds a title to your watchlist. Books and podcasts come from Apple, only after you turn that on. On phones, the page is under "Calendar".
+- **Calendar:** Shows new episodes and movie releases for your titles and what you finished when. "Add to my device’s calendar" lets your device remind you on the day.
+- **Notifications:** News about your titles is at the top of the home page. You can turn on notifications in your profile. They only arrive while the app is open or when you open it.
+- **Lists:** Create your own lists and add titles with "List" on a title’s page.
+- **Statistics:** Finished titles, episodes, hours and active days. Episodes and hours are counted since version 1.30.
 - **What today?** on the home page shuffles your watchlist like a deck of cards and draws a title.
 - **Profile:** Tap your picture at the bottom right to choose a name, character, color or photo and to find favorites, people, the year in review and the settings.
 - **Backup:** Your titles are stored only on your device. Save a backup file now and then under the settings in your profile. Use it to restore your titles or move them to another device.
@@ -103,5 +111,6 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 - Übersetzer / Translator: [bergamot-translator](https://github.com/browsermt/bergamot-translator), [Firefox Translations](https://github.com/mozilla/translations), Mozilla Public License 2.0
 - Plakate, nur wenn eingeschaltet / Posters, only if turned on: [TMDB](https://www.themoviedb.org). This product uses the TMDB API but is not endorsed or certified by TMDB.
 - Anime- und Mangacover, nur wenn eingeschaltet / Anime and manga covers, only if turned on: MyAnimeList über / via [Jikan](https://jikan.moe)
+- Buchcover, neue Bücher und Podcasts, nur wenn eingeschaltet / Book covers, new books and podcasts, only if turned on: [Apple Books](https://books.apple.com), [Apple Podcasts](https://podcasts.apple.com)
 - Bewertungen / Ratings: Wikidata, TVmaze, Open Library
 - Schrift / Font: Inter (SIL Open Font License, `fonts/LICENSE.txt`). Symbole / Icons: Lucide (ISC)

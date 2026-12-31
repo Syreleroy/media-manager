@@ -16,7 +16,7 @@ Die App liegt bei GitHub Pages: https://syreleroy.github.io/media-manager/. Sie 
 Bei jeder Änderung müssen zwei Dateien mit, sonst bekommt niemand das Update:
 
 - `version.js`: die Nummer bei `"nr"` erhöhen und bei `"neu"` kurz sagen, was neu ist.
-- `sw.js`: die Zahl in `media-manager-27` um eins erhöhen. Neue Dateien zusätzlich bei `FILES` eintragen.
+- `sw.js`: die Zahl in `media-manager-28` um eins erhöhen. Neue Dateien zusätzlich bei `FILES` eintragen.
 
 ## Etwas rückgängig machen
 
@@ -29,13 +29,13 @@ Auf der Projektseite auf die Zahl der „Commits“ tippen, die letzte gute Fass
 | `index.html` | Grundgerüst, lädt alle anderen Dateien |
 | `app.css` | Aussehen |
 | `app.js` | Seiten, Knöpfe und Abläufe |
-| `store.js` | Speichert Titel, Ranglisten und Sicherungen auf dem Gerät |
+| `store.js` | Speichert Titel, Ranglisten, eigene Listen, Statistik und Sicherungen auf dem Gerät |
 | `sources.js` | Suche bei TVmaze, MangaBaka, Wikidata, Open Library, Nationalbibliothek und Podcast-Verzeichnissen |
 | `scanner.js`, `strichcode.js` | ISBN-Scanner |
 | `rueckblick.js` | Jahresrückblick |
 | `pictures.js` | Eigene Bilder |
 | `profil.js` | Name, Figuren und Farben für das Profilbild |
-| `coverquellen.js` | Cover von TMDB und MyAnimeList, beides anfangs aus |
+| `coverquellen.js` | Cover von TMDB, MyAnimeList und Apple Books, alles anfangs aus |
 | `lang.js`, `namen.js` | Sechs Sprachen. Der deutsche Text ist der Schlüssel |
 | `beliebt.js`, `katalog.js`, `personen.js` | Fest eingebaute Titel und Namen |
 | `uebersetzer.js`, `uebersetzer/` | Übersetzer auf dem Gerät |
@@ -47,6 +47,7 @@ Auf der Projektseite auf die Zahl der „Commits“ tippen, die letzte gute Fass
 - Niemals Schlüssel, Passwörter oder die eigene Sicherungsdatei in das Projekt bei GitHub legen, es ist öffentlich.
 - Die Seite „Quellen und Lizenzen“ und den Hinweis von TMDB nicht entfernen, das verlangen die Dienste.
 - Die App kostenlos und ohne Werbung lassen. MangaBaka und TMDB erlauben nur nicht-kommerzielle Nutzung.
+- Bilder von Apple nur zusammen mit einem Link zu Apple zeigen, das verlangen die Bedingungen.
 - MyAnimeList kommt über Jikan, eine inoffizielle Schnittstelle. Deshalb bleibt es ausgeschaltet, bis man es selbst einschaltet.
 - Einfaches JavaScript ohne `?.` und `??` schreiben, sonst startet die App auf älteren iPads nicht.
 - Neue Texte in `lang.js` in allen Sprachen ergänzen.
