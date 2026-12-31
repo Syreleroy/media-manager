@@ -14,6 +14,7 @@ var LANG_WISH = "", LANG = (function () {
 document.documentElement.lang = LANG;
 // Reihenfolge: Englisch, Französisch, Spanisch, Italienisch, Türkisch
 var TEXTS = {
+  "Band {0}": ["Volume {0}", "Tome {0}", "Tomo {0}", "Volume {0}", "Cilt {0}"],
   "Beschreibungen, gekürzt, und Bücher": ["Descriptions, shortened, and books", "Descriptions abrégées et livres", "Descripciones abreviadas y libros", "Descrizioni abbreviate e libri", "Kısaltılmış açıklamalar ve kitaplar"],
   "Ein Buchverzeichnis antwortet gerade nicht, deshalb fehlt vielleicht etwas.": ["A book catalog is not responding right now, so something may be missing.", "Un catalogue de livres ne répond pas pour le moment, il manque peut-être quelque chose.", "Un catálogo de libros no responde ahora, por eso puede faltar algo.", "Un catalogo di libri al momento non risponde, quindi potrebbe mancare qualcosa.", "Bir kitap kataloğu şu anda yanıt vermiyor, bu yüzden eksik sonuç olabilir."],
   "Diese ISBN stimmt nicht. Prüfe die Ziffern, sie steht auf der Rückseite über dem Strichcode.": ["This ISBN is not valid. Check the digits, it is printed on the back above the barcode.", "Cet ISBN n’est pas valide. Vérifie les chiffres, il est imprimé au dos au-dessus du code-barres.", "Este ISBN no es válido. Revisa las cifras, está en la contraportada sobre el código de barras.", "Questo ISBN non è valido. Controlla le cifre, è stampato sul retro sopra il codice a barre.", "Bu ISBN geçerli değil. Rakamları kontrol et, arka kapakta barkodun üzerinde yazar."],

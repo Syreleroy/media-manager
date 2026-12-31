@@ -356,12 +356,28 @@ var Sources = (function () {
     }, function () { return hits; });
   }
   // Gescannte oder getippte ISBN: höchstens ein Buch, mit dem Titel der Ausgabe in der Hand.
+  // Mangabände und andere Reihen heißen in der einfachen Antwort nur „5“. Den Namen der Reihe nennt erst die ausführliche.
+  function fullTitle(code, l) {
+    var h = l[0];
+    if (!h || !/^(?:band|bd\.?|teil|vol\.?)?\s*\d+(?:\.\d+)?\.?$/i.test(h.title)) return Promise.resolve(l);
+    return fetch("https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=MARC21-xml&maximumRecords=1&query=" + encodeURIComponent("ISBN=" + code)).then(function (r) { return r.text(); }).then(function (xml) {
+      var fields = [].slice.call(new DOMParser().parseFromString(xml, "text/xml").getElementsByTagNameNS("*", "datafield"));
+      function sub(tag, c) {
+        var f = fields.filter(function (x) { return x.getAttribute("tag") === tag; })[0], s = f && [].filter.call(f.getElementsByTagNameNS("*", "subfield"), function (x) { return x.getAttribute("code") === c; })[0];
+        return s ? plain(s.textContent.replace(/[\u0080-\u009f]/g, "")) : "";
+      }
+      var name = sub("245", "a"), number = (/\d+(?:\.\d+)?/.exec(sub("245", "n") || h.title) || [""])[0].replace(/^0+(?=\d)/, ""), who = sub("100", "a").split(", ");
+      if (name && !/^\d+$/.test(name)) h.title = name + (number ? ", " + T("Band {0}", number) : "");
+      if (!h.by && who[0]) h.by = who.length === 2 ? who[1] + " " + who[0] : who[0];
+      return l;
+    }).catch(function () { return l; });
+  }
   function byIsbn(code, early) {
     var lost = 0, start = Date.now();
     function none() { lost++; return []; }
     // Beide Verzeichnisse brechen Anfragen manchmal ab. Bei einer ISBN lohnt sich ein zweiter und dritter Versuch.
     function stubborn(f, left) { return f().catch(function (e) { if (!left || Date.now() - start > 7000) throw e; return wait(500).then(function () { return stubborn(f, left - 1); }); }); }
-    return Promise.all([stubborn(function () { return openLibrary("isbn:" + code, 1, 6000); }, 2).catch(none), stubborn(function () { return national(code, code); }, 1).then(function (l) { if (early && l.length) early(l.slice(0, 1)); return isbnCovers(l); }).catch(none)]).then(function (r) {
+    return Promise.all([stubborn(function () { return openLibrary("isbn:" + code, 1, 6000); }, 2).catch(none), stubborn(function () { return national(code, code); }, 1).then(function (l) { return fullTitle(code, l); }).then(function (l) { if (early && l.length) early(l.slice(0, 1)); return isbnCovers(l); }).catch(none)]).then(function (r) {
       if (lost === 2) throw new Error("Bücher nicht erreichbar");
       var open = r[0][0], here = r[1][0], out = open && here ? [Object.assign({}, open, { title: here.title, by: here.by || open.by, total: here.total || open.total, cover: open.cover || here.cover, text: open.text || here.text })] : open ? [open] : here ? [here] : [];
       out.part = lost > 0;
