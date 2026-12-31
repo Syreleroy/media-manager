@@ -3,6 +3,7 @@ var KINDS = ["Film", "Serie", "Anime", "Manga", "Buch", "Podcast", "Spiel"];
 var STATES = ["Watchlist", "In-progress", "Completed", "Dropped"];
 
 var Store = (function () {
+  var PLACES = 500; // so viele Plätze hat jede Rangliste
   var KEY = "media-manager", items = [], people = [], lists = [], log = {}, gone = {}, meta = { backup: "" };
   var listener = null, loose = false; // nur für Fassungen, die zusätzlich woanders speichern
 
@@ -160,16 +161,16 @@ var Store = (function () {
   function ranked(kind) {
     return items.filter(function (i) { return i.kind === kind && i.rank; }).sort(function (a, b) { return a.rank - b.rank || a.changed - b.changed; });
   }
-  // Ein Platz ist eine feste Zahl von 1 bis 50, dazwischen darf etwas frei bleiben.
+  // Ein Platz ist eine feste Zahl von 1 bis 500, dazwischen darf etwas frei bleiben.
   function taken(kind) { var at = {}; ranked(kind).forEach(function (i) { at[i.rank] = i; }); return at; }
   function put(item, place) { if (item.rank !== place) { item.rank = place; item.changed = Date.now(); } }
-  function freeRank(kind) { for (var at = taken(kind), n = 1; n <= 50; n++) if (!at[n]) return n; return 0; }
+  function freeRank(kind) { for (var at = taken(kind), n = 1; n <= PLACES; n++) if (!at[n]) return n; return 0; }
   function tidyRanks() { // zwei Titel auf demselben Platz: der zweite rückt auf den nächsten freien
     KINDS.forEach(function (k) {
       var at = {};
       ranked(k).forEach(function (i) {
-        var n = Math.min(i.rank, 50);
-        while (at[n] && n < 50) n++;
+        var n = Math.min(i.rank, PLACES);
+        while (at[n] && n < PLACES) n++;
         while (at[n] && n) n--;
         put(i, n || null);
         at[n] = i;
@@ -191,8 +192,8 @@ var Store = (function () {
     if (was === place) return true;
     if (was) { put(item, null); leave(item.kind, was); }
     at = taken(item.kind);
-    while (at[n] && n <= 50) n++;
-    if (n <= 50) for (; n > place; n--) put(at[n - 1], n); // Platz machen: die anderen rücken eins nach hinten
+    while (at[n] && n <= PLACES) n++;
+    if (n <= PLACES) for (; n > place; n--) put(at[n - 1], n); // Platz machen: die anderen rücken eins nach hinten
     else { for (n = place; at[n]; n--); for (; n < place; n++) put(at[n + 1], n); } // hinten ist alles voll, also nach vorn
     put(item, place);
     save();
@@ -200,7 +201,7 @@ var Store = (function () {
   }
   function moveRank(id, by) {
     var item = get(id), place = item.rank + by, other = taken(item.kind)[place];
-    if (place < 1 || place > 50) return;
+    if (place < 1 || place > PLACES) return;
     if (other) put(other, item.rank);
     put(item, place);
     save();
@@ -302,7 +303,7 @@ var Store = (function () {
   }
 
   load();
-  return { all: function () { return items; }, get: get, bySrc: bySrc, add: add, update: update, setInfo: setInfo, step: step, remove: remove, restore: restore,
+  return { PLACES: PLACES, all: function () { return items; }, get: get, bySrc: bySrc, add: add, update: update, setInfo: setInfo, step: step, remove: remove, restore: restore,
     ranked: ranked, freeRank: freeRank, setRank: setRank, moveRank: moveRank, placeRank: placeRank, backupText: backupText, importText: importText, markBackup: markBackup,
     lastBackup: function () { return meta.backup; }, today: today, reload: load, sync: sync,
     people: function () { return people; }, person: person, keepPerson: keepPerson,

@@ -44,7 +44,7 @@ Mit `true` wird sie genauso wieder privat. Auf einem neuen Gerät erst den Code 
 Bei jeder Änderung müssen zwei Dateien mit, sonst bekommt niemand das Update:
 
 - `version.js`: die Nummer bei `"nr"` erhöhen und bei `"neu"` kurz sagen, was neu ist.
-- `sw.js`: die Zahl in `media-manager-30` um eins erhöhen. Neue Dateien zusätzlich bei `FILES` eintragen.
+- `sw.js`: die Zahl in `media-manager-31` um eins erhöhen. Neue Dateien zusätzlich bei `FILES` eintragen.
 
 ## Etwas rückgängig machen
 
@@ -64,6 +64,7 @@ Auf der Projektseite auf die Zahl der „Commits“ tippen, die letzte gute Fass
 | `rueckblick.js` | Jahresrückblick |
 | `kopien.js` | Tägliche automatische Kopien der Titelliste |
 | `pictures.js` | Eigene Bilder |
+| `tmdb.js` | Filmplakate von TMDB, nur mit eigenem Schlüssel |
 | `profil.js` | Name, Figuren und Farben für das Profilbild |
 | `lang.js`, `namen.js` | Sechs Sprachen. Der deutsche Text ist der Schlüssel |
 | `beliebt.js`, `katalog.js`, `personen.js` | Fest eingebaute Titel und Namen |
@@ -75,8 +76,8 @@ Auf der Projektseite auf die Zahl der „Commits“ tippen, die letzte gute Fass
 ## Regeln, die gelten sollten
 
 - Niemals Schlüssel, Passwörter oder die eigene Sicherungsdatei in das Projekt bei GitHub legen, es ist öffentlich.
-- Die Seite „Quellen und Lizenzen“ nicht entfernen, das verlangen die Dienste.
-- Die App kostenlos und ohne Werbung lassen. MangaBaka erlaubt nur nicht-kommerzielle Nutzung.
+- Die Seite „Quellen und Lizenzen“ und den Hinweis von TMDB nicht entfernen, das verlangen die Dienste.
+- Die App kostenlos und ohne Werbung lassen. MangaBaka und TMDB erlauben nur nicht-kommerzielle Nutzung.
 - Skripte nur als eigene Dateien einbinden, nie direkt in `index.html` oder von fremden Adressen. Die Schutzregel am Anfang von `index.html` blockiert alles andere.
 - Text von fremden Diensten in `app.js` immer mit `esc(…)` ausgeben.
 - Einfaches JavaScript ohne `?.` und `??` schreiben, sonst startet die App auf älteren iPads nicht.
