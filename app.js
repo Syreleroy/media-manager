@@ -697,7 +697,7 @@
     var hand = view.way === "hand";
     function way(on, act, v, ic, text) { return '<button type="button" ' + (act === "way" ? 'aria-pressed="' + on + '" ' : "") + 'data-do="' + act + '" data-v="' + v + '">' + icon(ic) + "<span>" + text + "</span></button>"; }
     return '<h1>' + T("Titel hinzufügen") + '</h1><div class="ways">' + way(!hand, "way", "", "search", T("Suchen")) + (demo || !window.Scanner ? "" : way(false, "scan", "", "barcode", T("ISBN scannen"))) + way(hand, "way", "hand", "pen", T("Von Hand eintragen")) + "</div>"
-      + (hand ? '<form class="hand" data-form="new">' + fields({ title: view.q, kind: view.kind || "Film" }) + '<button class="primary">' + T("Zur Watchlist hinzufügen") + "</button></form>"
+      + (hand ? (demo ? "" : '<a class="row" href="' + link("e/sicherung") + '">' + icon("rows") + T("Viele Titel auf einmal? Listen von IMDb oder Letterboxd übernehmen") + icon("right") + "</a>") + '<form class="hand" data-form="new">' + fields({ title: view.q, kind: view.kind || "Film" }) + '<button class="primary">' + T("Zur Watchlist hinzufügen") + "</button></form>"
         : '<label class="search">' + icon("search") + '<input type="search" id="q" placeholder="' + T("Titel oder Person suchen") + '" aria-label="' + T("Titel oder Person suchen") + '" autocomplete="off" autocorrect="off" enterkeyhint="search" value="' + esc(view.q) + '"></label>'
           + '<div class="chips swipe" data-swipe="find">' + chip(T("Alle"), !view.kind, "kind", "") + KINDS.map(function (k) { return chip(T(MANY[k]), view.kind === k, "kind", k); }).join("") + '</div><div id="hits"></div>');
   }
@@ -1605,7 +1605,7 @@
     return card("<p>" + (demo ? "Deine Titel sind in deinem Claude-Konto gespeichert. Du siehst sie auf jedem Gerät, auf dem du angemeldet bist. Mit einer Sicherungsdatei hast du zusätzlich eine eigene Kopie."
         : T("Deine {0} Titel liegen nur in dieser App. Wenn du die App löschst, sind sie weg. Mit einer Sicherungsdatei holst du sie zurück oder nimmst sie auf ein anderes Gerät mit.", Store.all().length)) + '</p><p class="quiet">'
       + (last ? T("Letzte Sicherung: {0}", dateText(last)) : T("Noch keine Sicherung")) + '</p><button type="button" class="primary" data-do="backup">' + icon("share") + T("Sicherungsdatei speichern") + "</button>"
-      + '<label class="plain file">' + T("Sicherungsdatei laden") + '<input type="file" id="file" accept=".json,.txt,application/json,text/plain"></label>') + '<div id="copies">' + copiesBox() + "</div>"
+      + '<label class="plain file">' + T("Sicherungsdatei laden") + '<input type="file" id="file" accept=".json,.txt,application/json,text/plain"></label>') + (demo ? "" : card("<h2>" + T("Listen von IMDb und Letterboxd") + "</h2><p>" + T("Übernimm deine Bewertungen und Listen, statt alles von Hand einzutragen.") + "</p><h3>IMDb</h3>" + '<ol class="how"><li>' + T("Auf imdb.com anmelden, im Browser und nicht in der IMDb-App.") + "</li><li>" + T("Bei deinen Bewertungen, deiner Watchlist oder einer eigenen Liste oben rechts auf „Export“ tippen.") + "</li><li>" + T("Die fertige Datei auf {0} herunterladen und hier auswählen.", out("https://www.imdb.com/exports/", "imdb.com/exports")) + '</li></ol><h3>Letterboxd</h3><ol class="how"><li>' + T("Im Browser {0} öffnen und anmelden.", out("https://letterboxd.com/settings/data/", "letterboxd.com/settings/data")) + "</li><li>" + T("Auf „Export your data“ tippen und die ZIP-Datei hier auswählen. Entpacken musst du sie nicht.") + '</li></ol><label class="plain file">' + T("Datei auswählen") + '<input type="file" id="lists" multiple accept=".csv,.zip,text/csv,text/comma-separated-values,text/plain,application/zip,application/x-zip-compressed"></label><p class="quiet">' + T("Die Datei wird nur auf deinem Gerät gelesen. Für Namen und Bilder gehen Titel und Nummern an Wikidata und TVmaze.") + "</p>")) + '<div id="copies">' + copiesBox() + "</div>"
       + '<details><summary>' + T("Sicherung als Text") + '</summary><p>' + T("Falls Dateien auf deinem Gerät nicht gehen: Kopiere den Text in eine Notiz. Zum Laden fügst du ihn hier wieder ein.") + '</p><p>' + T("Eigene Bilder sind nur in der Sicherungsdatei dabei.") + '</p><form data-form="text"><textarea name="raw" rows="6" aria-label="' + T("Sicherung als Text") + '">'
       + '</textarea><button type="button" class="plain" data-do="fill">' + T("Meine Titel als Text zeigen") + '</button><button class="plain">' + T("Text laden") + '</button></form></details>';
   }
@@ -1964,6 +1964,8 @@
 
   var actions = {
     filter: function (b, id, v) { openSheet(T("Filter"), function () { return filterSheet(v); }, "filters"); sheet.key = v; },
+    "take-rest": function (b, id, v) { taking.rest = v; drawSheet(); },
+    "take-list": function () { takeAll(); },
     status: function (b, key, v) { view.tab[key] = v; draw(true); },
     "pick-filter": function (b, what, v) {
       if (what === "sort") { pref.sort = v; keepPref(); } else view[what][sheet.key] = v;
@@ -2197,7 +2199,76 @@
     if (Own.valid(d.pictures.profil) && !Own.get("profil")) jobs.push(Own.set("profil", d.pictures.profil));
     Promise.all(jobs).then(function () { draw(true); }, function () { draw(true); toast(T("Nicht alle eigenen Bilder ließen sich speichern. Der Speicher ist voll oder gesperrt.")); });
   }
+  // ---------- Listen von IMDb und Letterboxd übernehmen ----------
+  var taking = null; // was in der Datei steht, bis zum Tipp auf „Übernehmen“
+  function takeList(r) {
+    var mine;
+    if (!r.known) return toast(T("Das ist keine Liste von IMDb oder Letterboxd. Nimm die Datei, die du dort über „Export“ bekommst."));
+    if (!r.list.length) return toast(T("In dieser Datei stehen keine Titel, die die App übernehmen kann."));
+    mine = taking = { list: r.list, skipped: r.skipped, wait: true, rest: "Watchlist", fresh: [] };
+    openSheet(T("Listen übernehmen"), takingSheet, "taking", '<button type="button" class="primary" data-do="take-list" disabled>' + icon("plus") + T("Übernehmen") + "</button>");
+    Sources.nameLists(r.list).then(function () {
+      var once = {};
+      mine.fresh = r.list.filter(function (h) { var k = h.wiki || h.src; if (k && once[k] || known_(h)) return false; once[k] = 1; return true; });
+      mine.wait = false;
+      if (!sheet || taking !== mine || sheet.html !== takingSheet) return;
+      drawSheet();
+      sheet.box.querySelector("[data-do=take-list]").disabled = !mine.fresh.length;
+      say(amount(mine.fresh.length, "neuer Titel", "neue Titel"));
+    });
+  }
+  function known_(h) { // steht schon in der App, vielleicht mit einer anderen Kennung
+    if (Store.bySrc(h.src) || Store.bySrc(h.wiki)) return true;
+    var names = [h.title, h.other].filter(Boolean).map(function (n) { return nameWords(n).join(" "); }).filter(Boolean), shows_ = /^(Serie|Anime)$/;
+    return Store.all().some(function (o) {
+      return (o.kind === h.kind || shows_.test(o.kind) && shows_.test(h.kind)) && names.indexOf(nameWords(o.title).join(" ")) >= 0 && (!o.year || !h.year || Math.abs(parseInt(o.year, 10) - h.year) < 2);
+    });
+  }
+  function takingSheet() {
+    var t = taking, done = t.fresh.filter(function (h) { return h.state === "Completed"; }).length, want = t.fresh.filter(function (h) { return h.state === "Watchlist"; }).length, open_ = t.fresh.length - done - want, have = t.list.length - t.fresh.length;
+    if (t.wait) return '<p role="status">' + T("{0} Titel gefunden. Die App sucht gerade ihre Namen…", t.list.length) + "</p>" + ghosts(3);
+    return "<p><strong>" + amount(t.fresh.length, "neuer Titel", "neue Titel") + "</strong></p>" + (t.fresh.length ? '<ul class="scores">' + KINDS.map(function (k) { var n = t.fresh.filter(function (h) { return h.kind === k; }).length; return n ? "<li><span>" + T(MANY[k]) + "</span><strong>" + n + "</strong></li>" : ""; }).join("") + "</ul>" : "")
+      + (done ? "<p>" + T("Zu Completed kommen {0}, mit Bewertung und Datum, soweit vorhanden.", done) + "</p>" : "") + (want ? "<p>" + T("Auf die Watchlist kommen {0}.", want) + "</p>" : "")
+      + (open_ ? "<h3>" + T("Ohne Bewertung: {0}", open_) + '</h3><div class="chips" role="group">' + ["Watchlist", "Completed"].map(function (s) { return '<button type="button" class="chip"' + EN + ' aria-pressed="' + (t.rest === s) + '" data-do="take-rest" data-v="' + s + '">' + T(s) + "</button>"; }).join("") + "</div>" : "")
+      + (have ? '<p class="quiet">' + T("Schon in deiner App: {0}. Daran ändert sich nichts.", have) + "</p>" : "") + (t.skipped ? '<p class="quiet">' + T("Nicht dabei: {0}, zum Beispiel einzelne Folgen und Musikvideos.", t.skipped) + "</p>" : "");
+  }
+  function takeAll() {
+    var t = taking, now = Date.now(), ids = Store.addAll(t.fresh.map(function (h) {
+      var state = h.state || t.rest;
+      // Das alte Datum bleibt, sonst stünde alles auf einmal als neu oben. Schriftzüge sind schon geprüft, Texte kommen beim Öffnen.
+      return { src: h.src, kind: h.kind, title: h.title, year: h.year, minutes: h.minutes, genres: h.genres, link: h.link, logo: h.logo || "", rating: h.rating, state: state, done: state === "Completed" ? h.on : "", added: h.added || now, changed: h.added || now, checked: h.wiki ? LOGOS + 1 : 0 };
+    }));
+    closeSheet();
+    if (!ids) return full();
+    taking = null;
+    queue = queue.concat(ids.filter(function (id) { return /^(Serie|Anime)$/.test(Store.get(id).kind); }).map(function (id) { return [id, 0]; }));
+    keepQueue();
+    draw(true);
+    toast(T("{0} Titel übernommen.", ids.length), T("Rückgängig"), function () { Store.dropAll(ids); draw(true); });
+    fillQueue();
+  }
+  // Serien aus der Liste bekommen Cover und Folgenzahl nacheinander von TVmaze, auch über mehrere Starts der App.
+  var QUEUE = "media-manager-nachholen", queue = [], filling = false;
+  try { queue = (JSON.parse(localStorage.getItem(QUEUE)) || []).filter(function (q) { return Array.isArray(q); }); } catch (e) { /* dann beim Öffnen */ }
+  function keepQueue() { try { if (queue.length) localStorage.setItem(QUEUE, JSON.stringify(queue)); else localStorage.removeItem(QUEUE); } catch (e) { /* nicht schlimm */ } }
+  function fillQueue() {
+    var one = queue[0], o = one && Store.get(one[0]);
+    if (demo || filling || !one || navigator.onLine === false) return;
+    filling = true;
+    (o && !o.show ? Sources.details(o) : Promise.resolve({})).then(function (r) {
+      var now = Store.get(one[0]);
+      queue.shift();
+      if (now && r.show && !now.show) {
+        Store.setInfo(now.id, Object.assign({ show: r.show, run: r.run, total: r.total, seasons: r.seasons, minutes: r.minutes || now.minutes, now: now.state === "Completed" ? r.total || 0 : Math.min(now.now, r.total || now.now) },
+          r.kind !== now.kind && !now.rank ? { kind: r.kind } : {}, now.cover ? {} : { cover: r.cover }, now.genres.length ? {} : { genres: r.genres }, now.text ? {} : { text: r.text }));
+        renew(Store.get(now.id));
+      } else if (now && !now.show && one[1] < 2) queue.push([one[0], one[1] + 1]); // später noch einmal
+      keepQueue();
+    }).then(function () { filling = false; if (queue.length) setTimeout(fillQueue, 1500); });
+  }
+
   function load(raw) {
+    if (!demo && Sources.isList(raw)) return takeList(Sources.joinLists([{ name: "", text: raw }]));
     try {
       var r = Store.importText(raw);
       loadPictures(JSON.parse(raw));
@@ -2242,6 +2313,9 @@
     }
     else if (what === "place") putAt(id, Number(t.value));
     else if (what === "done") { Store.update(id, { done: t.value }); }
+    else if (t.id === "lists" && t.files[0]) {
+      Sources.readLists(t.files).then(takeList, function () { toast(T("Die Datei ließ sich nicht lesen. Entpacke eine ZIP-Datei zuerst und nimm dann die CSV-Dateien daraus.")); }).then(function () { t.value = ""; }); // dieselbe Datei darf man noch einmal wählen
+    }
     else if (t.id === "file" && t.files[0]) {
       var r = new FileReader();
       r.onload = function () { load(String(r.result)); };
@@ -2521,6 +2595,7 @@
   }).catch(function () {});
   setTimeout(fillLogos, 3000);
   setTimeout(fillSeriesArt, 4000);
+  setTimeout(fillQueue, 5000);
   dailyCopy();
   setTimeout(loadOwnNews, 2000);
   setInterval(loadOwnNews, 3600000); // jeder Titel wird höchstens alle sechs Stunden gefragt

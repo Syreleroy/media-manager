@@ -1060,3 +1060,9 @@ html[data-look=dark] .stage { box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 18p
 .peek p { margin: 0 0 8px; }
 .peeking .panel .over h2 { min-width: 0; margin-right: 12px; }
 @media (max-width: 719px) { .stage .glow { -webkit-clip-path: inset(0 round 18px); clip-path: inset(0 round 18px); } .listbar { margin-top: 22px; } }
+
+/* 1.37 */
+.how { margin: 10px 0 14px; padding-left: 22px; }
+.how li { margin: 6px 0; }
+.primary:disabled { opacity: .45; }
+.hand { margin-top: 18px; }

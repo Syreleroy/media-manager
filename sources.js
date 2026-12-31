@@ -557,6 +557,147 @@ var Sources = (function () {
     return load.catch(function () { return hit; });
   }
 
+  // ---------- Listen von IMDb und Letterboxd ----------
+  // Beide geben eigene Bewertungen und Listen heraus, IMDb als CSV-Datei, Letterboxd als ZIP mit mehreren davon. Gelesen wird nur hier auf dem Gerät.
+  function table(text) { // auch Kommas, Anführungszeichen und Umbrüche innerhalb von Feldern
+    var rows = [], row = [], cell = "", quoted = false;
+    text = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+    for (var i = 0; i < text.length; i++) {
+      var c = text.charAt(i);
+      if (quoted) { if (c !== '"') cell += c; else if (text.charAt(i + 1) === '"') { cell += c; i++; } else quoted = false; }
+      else if (c === '"') quoted = true;
+      else if (c === ",") { row.push(cell); cell = ""; }
+      else if (c === "\n") { rows.push(row.concat(cell)); row = []; cell = ""; }
+      else cell += c;
+    }
+    if (cell || row.length) rows.push(row.concat(cell));
+    return rows;
+  }
+  var IMDB = { movie: "Film", tvmovie: "Film", short: "Film", tvshort: "Film", tvspecial: "Film", video: "Film", tvseries: "Serie", tvminiseries: "Serie", videogame: "Spiel", podcastseries: "Podcast" };
+  function isImdb(text) { var top = String(text).slice(0, 600).split(/[\r\n]/)[0]; return /(^|,|\uFEFF)"?Const"?(,|$)/.test(top) && /Title Type/.test(top); }
+  function fromImdb(text) { // { list, skipped }
+    var rows = table(String(text)), at = {}, seen = {}, out = { list: [], skipped: 0 };
+    (rows.shift() || []).forEach(function (n, i) { at[n.trim()] = i; });
+    rows.forEach(function (r) {
+      function f(n) { return at[n] === undefined ? "" : String(r[at[n]] || "").trim(); }
+      var id = f("Const"), kind = IMDB[f("Title Type").toLowerCase().replace(/[^a-z]/g, "")], rated = whole(f("Your Rating")), marks = f("Genres").split(","), on = plainDay(f("Date Rated").slice(0, 10)), since = plainDay(f("Created").slice(0, 10)) || on, name = f("Title") || f("Original Title");
+      if (r.length < 2) return;
+      if (!/^tt\d+$/.test(id) || !kind || !name) { out.skipped++; return; }
+      if (seen[id]) return;
+      seen[id] = 1;
+      if (kind === "Serie" && /anime/i.test(f("Genres"))) kind = "Anime";
+      out.list.push({ src: "imdb:" + id, kind: kind, title: name, other: f("Original Title"), year: (/^\d{4}/.exec(f("Year")) || [""])[0], minutes: whole(f("Runtime (mins)")) || null, genres: genres(marks),
+        link: "https://www.imdb.com/title/" + id + "/", rating: rated >= 1 && rated <= 10 ? rated : 0, state: rated ? "Completed" : "", on: on, added: since ? new Date(since + "T12:00:00").getTime() : 0 });
+    });
+    return out;
+  }
+  // Letterboxd kennt nur Filme und nennt Name und Jahr. Ob gesehen oder vorgemerkt, sagt der Name der Datei.
+  function isBoxd(text) { return /^\uFEFF?(Letterboxd list export|"?(Date|Position)"?,"?Name"?,"?(Year|Tags)"?,)/.test(String(text).slice(0, 400)); }
+  function fromBoxd(text, name) {
+    var rows = table(String(text)), at = null, out = { list: [], skipped: 0 }, file_ = String(name || "").toLowerCase();
+    rows.forEach(function (r) {
+      if (r.indexOf("Name") >= 0 && r.indexOf("Year") >= 0) { at = {}; r.forEach(function (n, i) { at[n.trim()] = i; }); return; }
+      if (!at || r.length < 3) return;
+      function f(n) { return at[n] === undefined ? "" : String(r[at[n]] || "").trim(); }
+      var stars = Number(f("Rating")), logged = plainDay(f("Date")), seen_ = plainDay(f("Watched Date")), title = f("Name"), link = f("Letterboxd URI") || f("URL");
+      if (!title) { out.skipped++; return; }
+      stars = stars >= .5 && stars <= 5 ? Math.round(stars * 2) : 0;
+      out.list.push({ src: "", kind: "Film", title: title, other: title, year: (/^\d{4}$/.exec(f("Year")) || [""])[0], minutes: null, genres: [], link: /^https:\/\/(boxd\.it|letterboxd\.com)\//.test(link) ? link : "", boxd: true,
+        rating: stars, on: seen_ || (stars ? logged : ""), added: logged ? new Date(logged + "T12:00:00").getTime() : 0, state: stars || at["Watched Date"] !== undefined || /watched|diary|ratings/.test(file_) ? "Completed" : /watchlist/.test(file_) ? "Watchlist" : "" });
+    });
+    return out;
+  }
+  function unzip(buffer) { // [{ name, text }], nur die Dateien, die hier zählen
+    var v = new DataView(buffer), end = buffer.byteLength - 22, jobs = [], at, n;
+    while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
+    if (end < 0) return Promise.reject(new Error("Keine ZIP-Datei"));
+    if (!window.DecompressionStream) return Promise.reject(new Error("ZIP geht hier nicht"));
+    at = v.getUint32(end + 16, true);
+    for (n = v.getUint16(end + 10, true); n > 0 && v.getUint32(at, true) === 0x02014b50; n--) {
+      var way = v.getUint16(at + 10, true), size = v.getUint32(at + 20, true), long_ = v.getUint16(at + 28, true), from = v.getUint32(at + 42, true), name = new TextDecoder().decode(new Uint8Array(buffer, at + 46, long_));
+      if (/(^|\/)(watched|diary|ratings|watchlist)\.csv$/i.test(name) && !/(^|\/)(deleted|orphaned|likes|lists|__MACOSX)\//i.test(name)) (function (name, way, start, size) {
+        var part = new Blob([new Uint8Array(buffer, start, size)]);
+        jobs.push(new Response(way ? part.stream().pipeThrough(new DecompressionStream("deflate-raw")) : part).text().then(function (t) { return { name: name, text: t }; }));
+      })(name, way, from + 30 + v.getUint16(from + 26, true) + v.getUint16(from + 28, true), size);
+      at += 46 + long_ + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
+    }
+    return Promise.all(jobs);
+  }
+  function isList(text) { return isImdb(text) || isBoxd(text); }
+  function joinLists(files) { // [{ name, text }] aus einer oder mehreren Dateien, jeder Titel einmal
+    var by = {}, out = { list: [], skipped: 0, known: 0 };
+    files.forEach(function (d) {
+      if (!isList(d.text)) return;
+      var r = isImdb(d.text) ? fromImdb(d.text) : fromBoxd(d.text, d.name);
+      out.known++;
+      out.skipped += r.skipped;
+      r.list.forEach(function (h) {
+        var k = h.src || key(h.title) + "|" + h.year, old = by[k];
+        if (!old) { by[k] = h; out.list.push(h); return; }
+        old.rating = /diary/i.test(d.name) ? old.rating || h.rating : h.rating || old.rating; // im Tagebuch stehen auch ältere Bewertungen
+        if (/diary/i.test(d.name) && h.on > (old.day || "")) old.on = old.day = h.on; // der Tag, an dem man ihn sah, zählt vor dem der Bewertung
+        old.on = old.on || h.on;
+        if (h.state === "Completed" || !old.state) old.state = h.state || old.state;
+      });
+    });
+    return out;
+  }
+  function readLists(files) {
+    return Promise.all([].map.call(files, function (f) {
+      return new Response(f).arrayBuffer().then(function (b) {
+        var top = new Uint8Array(b, 0, Math.min(2, b.byteLength));
+        return top[0] === 80 && top[1] === 75 ? unzip(b) : [{ name: f.name, text: new TextDecoder().decode(b) }];
+      });
+    })).then(function (r) { return joinLists([].concat.apply([], r)); });
+  }
+  function nameBoxd(all) { // über Name und Jahr, bei gleichem Namen zählt der bekanntere Film
+    var by = {}, parts = [], names;
+    function quote(n) { return '"' + n.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"'; }
+    all.forEach(function (h) { [h.title, h.title.replace(/\.$/, "")].forEach(function (n, i) { if (i && n === h.title) return; (by[n] = by[n] || []).push(h); }); });
+    for (names = Object.keys(by); names.length;) parts.push(names.splice(0, 60));
+    function next() {
+      var some = parts.shift();
+      if (!some) return Promise.resolve();
+      return ask("SELECT ?n ?w ?wLabel ?links (MIN(YEAR(?d)) AS ?y) (SAMPLE(?l) AS ?logo) WHERE { VALUES ?n { " + some.map(function (n) { return quote(n) + "@en " + quote(n) + "@mul " + quote(n) + "@de"; }).join(" ")
+        + " } ?w rdfs:label|skos:altLabel ?n; wdt:P345 ?im; wdt:P577 ?d; wikibase:sitelinks ?links. ?w wdt:P31/wdt:P279* wd:Q11424. OPTIONAL { ?w wdt:P154 ?l } " + LABEL + "} GROUP BY ?n ?w ?wLabel ?links").then(function (r) {
+        r.forEach(function (x) {
+          (by[x.n] || []).forEach(function (h) {
+            if (h.year && Math.abs(x.y - h.year) > 1 || Number(x.links) <= (h.links || -1)) return;
+            h.links = Number(x.links);
+            h.wiki = h.src = "wd:" + tail(x.w);
+            h.logo = x.logo ? file(x.logo) : "";
+            if (x.wLabel && !/^Q\d+$/.test(x.wLabel)) h.title = x.wLabel;
+          });
+        });
+      }).then(next);
+    }
+    return Promise.all([next(), next()]);
+  }
+  function nameLists(all) {
+    function some(on) { return all.filter(function (h) { return !!h.boxd === on; }); }
+    return Promise.race([Promise.all([nameImdb(some(false)), nameBoxd(some(true)).catch(function () { /* dann ohne */ })]), wait(30000)]);
+  }
+  // Wikidata kennt zu den Nummern von IMDb den Namen in der eigenen Sprache und den Schriftzug. Ohne Antwort bleiben die Namen aus der Datei.
+  function nameImdb(all) {
+    var parts = [], by = {};
+    all.forEach(function (h) { by[h.src.slice(5)] = h; });
+    for (var ids = Object.keys(by), i = 0; i < ids.length; i += 150) parts.push(ids.slice(i, i + 150));
+    function next() {
+      var some = parts.shift();
+      if (!some) return Promise.resolve();
+      return ask("SELECT ?i ?w ?wLabel (SAMPLE(?l) AS ?logo) WHERE { VALUES ?i { " + some.map(function (id) { return '"' + id + '"'; }).join(" ") + " } ?w wdt:P345 ?i. OPTIONAL { ?w wdt:P154 ?l } " + LABEL + "} GROUP BY ?i ?w ?wLabel").then(function (r) {
+        r.forEach(function (x) {
+          var h = by[x.i];
+          if (!h || h.wiki) return;
+          h.wiki = "wd:" + tail(x.w);
+          if (x.logo) h.logo = file(x.logo);
+          if (x.wLabel && !/^Q\d+$/.test(x.wLabel) && (h.kind === "Film" || h.kind === "Spiel")) { h.other = h.other || h.title; h.title = x.wLabel; } // Serien heißen in der App wie bei TVmaze
+        });
+      }).then(next);
+    }
+    return Promise.race([Promise.all([next(), next()]), wait(25000)]).catch(function () { /* dann ohne */ });
+  }
+
   // ---------- Infos und Bewertungen zu einem gespeicherten Titel ----------
   var CRITICS = [["IMDb", "Q37312"], ["Rotten Tomatoes", "Q105584"], ["Metacritic", "Q150248"]];
   function wikiId(item) { // Wikidata kennt die Nummern der anderen Seiten
@@ -975,5 +1116,5 @@ var Sources = (function () {
     });
   }
 
-  return { series: series, games: games, newMangas: newMangas, newBooks: newBooks, newPodcasts: newPodcasts, search: search, near: near, alike: alike, details: details, info: info, cast: cast, episodes: episodes, manga: manga, animes: animes, people: people, anyone: anyone, works: worksOf, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
+  return { isList: isList, joinLists: joinLists, readLists: readLists, nameLists: nameLists, series: series, games: games, newMangas: newMangas, newBooks: newBooks, newPodcasts: newPodcasts, search: search, near: near, alike: alike, details: details, info: info, cast: cast, episodes: episodes, manga: manga, animes: animes, people: people, anyone: anyone, works: worksOf, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
 })();

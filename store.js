@@ -95,6 +95,19 @@ var Store = (function () {
     items.pop();
     return null;
   }
+  function addAll(list) { // viele auf einmal, gespeichert wird nur einmal
+    var was = items, fresh = list.map(function (o) { return clean(Object.assign({}, o, { id: newId() })); }).filter(Boolean);
+    items = items.concat(fresh);
+    if (save()) return fresh.map(function (i) { return i.id; });
+    items = was;
+    return null;
+  }
+  function dropAll(ids) { // nimmt sie wieder heraus
+    items = items.filter(function (i) { return ids.indexOf(i.id) < 0; });
+    ids.forEach(function (id) { gone[id] = Date.now(); });
+    tidyRanks();
+    save();
+  }
   function update(id, change) {
     var item = get(id);
     if (!item) return null;
@@ -303,7 +316,7 @@ var Store = (function () {
   }
 
   load();
-  return { PLACES: PLACES, all: function () { return items; }, get: get, bySrc: bySrc, add: add, update: update, setInfo: setInfo, step: step, remove: remove, restore: restore,
+  return { PLACES: PLACES, all: function () { return items; }, get: get, bySrc: bySrc, add: add, addAll: addAll, dropAll: dropAll, update: update, setInfo: setInfo, step: step, remove: remove, restore: restore,
     ranked: ranked, freeRank: freeRank, setRank: setRank, moveRank: moveRank, placeRank: placeRank, backupText: backupText, importText: importText, markBackup: markBackup,
     lastBackup: function () { return meta.backup; }, today: today, reload: load, sync: sync,
     people: function () { return people; }, person: person, keepPerson: keepPerson,

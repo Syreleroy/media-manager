@@ -1,7 +1,7 @@
-var VERSION = {"nr": "1.36", "neu": ["Hauptkarte auf dem Start mit runden Ecken und Schatten", "Treffer antippen und ansehen, bevor du sie hinzufügst", "Mangabände per ISBN stehen jetzt bei Manga", "Status-Filter direkt über den Titeln", "Staffeln und Folgen klappen ohne Flackern auf"], "in": {
-  "en": ["Main card on Start with round corners and a shadow", "Tap a result to look at it before you add it", "Manga volumes added by ISBN now go to Manga", "Status filter right above your titles", "Seasons and episodes open without flickering"],
-  "fr": ["Carte principale de l’accueil avec coins arrondis et ombre", "Touchez un résultat pour le voir avant de l’ajouter", "Les tomes de manga ajoutés par ISBN sont rangés dans Manga", "Filtre par statut juste au-dessus des titres", "Les saisons et épisodes s’ouvrent sans scintiller"],
-  "es": ["Tarjeta principal del inicio con esquinas redondas y sombra", "Toca un resultado para verlo antes de añadirlo", "Los tomos de manga añadidos por ISBN van a Manga", "Filtro de estado justo encima de los títulos", "Las temporadas y episodios se abren sin parpadeos"],
-  "it": ["Scheda principale della Home con angoli arrotondati e ombra", "Tocca un risultato per vederlo prima di aggiungerlo", "I volumi manga aggiunti tramite ISBN vanno in Manga", "Filtro per stato subito sopra i titoli", "Stagioni ed episodi si aprono senza sfarfallio"],
-  "tr": ["Başlangıçtaki ana kart yuvarlak köşeli ve gölgeli", "Eklemeden önce sonuca dokunup bakabilirsin", "ISBN ile eklenen manga ciltleri artık Manga bölümünde", "Durum filtresi başlıkların hemen üstünde", "Sezonlar ve bölümler titremeden açılıyor"]
+var VERSION = {"nr": "1.37", "neu": ["Bewertungen und Listen von IMDb und Letterboxd übernehmen, im Profil unter „Sicherung“"], "in": {
+  "en": ["Bring over ratings and lists from IMDb and Letterboxd, in your profile under “Backup”"],
+  "fr": ["Reprendre notes et listes d’IMDb et Letterboxd, dans le profil sous « Sauvegarde »"],
+  "es": ["Traer valoraciones y listas de IMDb y Letterboxd, en el perfil, en la copia de seguridad"],
+  "it": ["Importa voti e liste da IMDb e Letterboxd, nel profilo sotto il backup"],
+  "tr": ["IMDb ve Letterboxd puanlarını ve listelerini aktar, profilde yedekleme bölümünde"]
 }};
