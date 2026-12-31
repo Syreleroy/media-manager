@@ -45,7 +45,7 @@ Mit `true` wird sie genauso wieder privat. Auf einem neuen Gerät erst den Code 
 Bei jeder Änderung müssen zwei Dateien mit, sonst bekommt niemand das Update:
 
 - `version.js`: die Nummer bei `"nr"` erhöhen und bei `"neu"` kurz sagen, was neu ist.
-- `sw.js`: die Zahl in `media-manager-36` um eins erhöhen. Neue Dateien zusätzlich bei `FILES` eintragen.
+- `sw.js`: die Zahl in `media-manager-37` um eins erhöhen. Neue Dateien zusätzlich bei `FILES` eintragen.
 
 ## Etwas rückgängig machen
 
