@@ -614,6 +614,23 @@
   }
   // Beim Öffnen eines Titels nachladen, danach reicht einmal im Monat. Ohne Netz bleibt alles, wie es ist.
   var asking = {}, LOGOS = 1798403400000, PLOTS = 1798504459554; // was vor 1.3 und vor 1.19 geladen wurde, kennt noch keine Schriftzüge, keine Handlung und keine Bilder von Podcasts
+  // Gespeicherte Mangabände ohne Bild bekommen das Cover ihrer Reihe, beim Öffnen und nach und nach beim Start.
+  var VOLUME = /(?:, (?:Band|Volume|Tome|Tomo|Cilt)| Bd\.?) ?\d+$/, artTried = {};
+  function loadSeriesArt(id) {
+    var o = Store.get(id);
+    if (demo || !o || o.cover || o.kind !== "Buch" && o.kind !== "Manga" || !VOLUME.test(o.title) || artTried[id]) return Promise.resolve();
+    artTried[id] = true;
+    return Sources.series(o.title, o.by).then(function (s) {
+      var now = Store.get(id);
+      if (!s || !s.cover || !now || now.cover) return;
+      Store.setInfo(id, { cover: s.cover });
+      if (path() === "t/" + id && !typing()) draw(true); else renew(Store.get(id));
+    }, function () { artTried[id] = false; });
+  }
+  function fillSeriesArt() {
+    var next = Store.all().filter(function (o) { return !o.cover && VOLUME.test(o.title) && artTried[o.id] === undefined; })[0];
+    if (next) loadSeriesArt(next.id).then(function () { setTimeout(fillSeriesArt, 1500); });
+  }
   function loadInfo(id) {
     var o = Store.get(id);
     if (demo || !o || asking[id] || (o.lang || "de") === LANG && Date.now() - o.checked < 2592000000 && o.checked > PLOTS) return;
@@ -1779,7 +1796,7 @@
     if (p === "neu") { $main.innerHTML = pageAdd(); if (view.way !== "hand") search(); }
     else if (p === "alle") $main.innerHTML = pageAll();
     else if (part[0] === "k" && MANY[part[1]]) $main.innerHTML = pageKind(part[1]);
-    else if (part[0] === "t") { $main.innerHTML = pageTitle(part[1]); loadInfo(part[1]); loadEpisodes(part[1]); loadManga(part[1]); loadCast(part[1]); }
+    else if (part[0] === "t") { $main.innerHTML = pageTitle(part[1]); loadInfo(part[1]); loadSeriesArt(part[1]); loadEpisodes(part[1]); loadManga(part[1]); loadCast(part[1]); }
     else if (part[0] === "p") { $main.innerHTML = pagePerson(part[1]); loadPerson(part[1]); }
     else if (p === "favoriten") $main.innerHTML = pageFavorites();
     else if (p === "personen") { $main.innerHTML = pagePeople(); drawPeople(); }
@@ -2440,6 +2457,7 @@
     return c.keys().then(function (keys) { keys.forEach(function (k) { if (/^https:\/\/(cdn\.myanimelist\.net|is\d-ssl\.mzstatic\.com)\//.test(k.url)) c.delete(k, { ignoreVary: true }); }); });
   }).catch(function () {});
   setTimeout(fillLogos, 3000);
+  setTimeout(fillSeriesArt, 4000);
   dailyCopy();
   setTimeout(loadOwnNews, 2000);
   setInterval(loadOwnNews, 3600000); // jeder Titel wird höchstens alle sechs Stunden gefragt

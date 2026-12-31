@@ -356,21 +356,56 @@ var Sources = (function () {
     }, function () { return hits; });
   }
   // Gescannte oder getippte ISBN: höchstens ein Buch, mit dem Titel der Ausgabe in der Hand.
-  // Mangabände und andere Reihen heißen in der einfachen Antwort nur „5“. Den Namen der Reihe nennt erst die ausführliche.
-  function fullTitle(code, l) {
-    var h = l[0];
-    if (!h || !/^(?:band|bd\.?|teil|vol\.?)?\s*\d+(?:\.\d+)?\.?$/i.test(h.title)) return Promise.resolve(l);
-    return fetch("https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=MARC21-xml&maximumRecords=1&query=" + encodeURIComponent("ISBN=" + code)).then(function (r) { return r.text(); }).then(function (xml) {
+  // Die ausführliche Antwort der Nationalbibliothek: Name der Reihe, Bandnummer, und ob es ein Comic oder Manga ist (Sachgruppe 741.5).
+  var records = {};
+  function record(code) {
+    return records[code] || (records[code] = fetch("https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=MARC21-xml&maximumRecords=1&query=" + encodeURIComponent("ISBN=" + code)).then(function (r) { return r.text(); }).then(function (xml) {
       var fields = [].slice.call(new DOMParser().parseFromString(xml, "text/xml").getElementsByTagNameNS("*", "datafield"));
       function sub(tag, c) {
         var f = fields.filter(function (x) { return x.getAttribute("tag") === tag; })[0], s = f && [].filter.call(f.getElementsByTagNameNS("*", "subfield"), function (x) { return x.getAttribute("code") === c; })[0];
         return s ? plain(s.textContent.replace(/[\u0080-\u009f]/g, "")) : "";
       }
-      var name = sub("245", "a"), number = (/\d+(?:\.\d+)?/.exec(sub("245", "n") || h.title) || [""])[0].replace(/^0+(?=\d)/, ""), who = sub("100", "a").split(", ");
-      if (name && !/^\d+$/.test(name)) h.title = name + (number ? ", " + T("Band {0}", number) : "");
-      if (!h.by && who[0]) h.by = who.length === 2 ? who[1] + " " + who[0] : who[0];
+      var who = sub("100", "a").split(", ");
+      return { name: sub("245", "a"), number: (/\d+(?:\.\d+)?/.exec(sub("245", "n")) || [""])[0].replace(/^0+(?=\d)/, ""), by: who.length === 2 ? who[1] + " " + who[0] : who[0] || "", comic: /^741\.5/.test(sub("082", "a")) };
+    }).catch(function (e) { delete records[code]; throw e; }));
+  }
+  function fullTitle(code, l) { // Mangabände heißen in der einfachen Antwort nur „5“
+    var h = l[0];
+    if (!h || !/^(?:band|bd\.?|teil|vol\.?)?\s*\d+(?:\.\d+)?\.?$/i.test(h.title)) return Promise.resolve(l);
+    return record(code).then(function (m) {
+      var number = m.number || /\d+/.exec(h.title)[0].replace(/^0+(?=\d)/, "");
+      if (m.name && !/^\d+$/.test(m.name)) h.title = m.name + ", " + T("Band {0}", number);
+      if (!h.by) h.by = m.by;
       return l;
     }).catch(function () { return l; });
+  }
+  // Zu einem Mangaband die ganze Reihe bei MangaBaka, dort stehen auch deutsche Namen und ein Cover.
+  function series(title, by) {
+    var name = title.replace(/,? (?:Band|Bd\.?|Volume|Tome|Tomo|Cilt|Vol\.?) ?\d+(?:\.\d+)?$/i, "").replace(/[ ,]+\d+$/, "").trim(), tries = [name, name.split(/ [\u2013-] |: /)[0]].filter(function (n, i, all) { return n.length > 1 && all.indexOf(n) === i; });
+    var family = key(by || "").trim().split(" ").filter(function (w) { return w.length > 3; });
+    function next() {
+      var n = tries.shift();
+      if (!n) return Promise.resolve(null);
+      return getJson("https://api.mangabaka.org/v1/series/search?limit=10&q=" + encodeURIComponent(n), true, 8000).then(function (d) {
+        var all = list(d.data).filter(function (m) { return /^(manga|manhwa|manhua|oel)$/.test(m.type) && !/^(pornographic|erotica)$/.test(m.content_rating); });
+        function named(m) { return list(m.titles).concat({ title: m.title }).some(function (t) { return key(t.title) === key(n); }); }
+        function made(m) { var who = key(list(m.authors).concat(list(m.artists)).join(" ")); return family.some(function (w) { return who.indexOf(" " + w) >= 0; }); }
+        var hit = all.filter(function (m) { return named(m) && made(m); })[0] || (family.length ? null : all.filter(named)[0]) || all.filter(named).filter(function (m, i, l) { return l.length === 1; })[0];
+        return hit ? fromManga(hit) : next();
+      });
+    }
+    return next();
+  }
+  function withSeries(code, out) { // fehlt das Cover und ist es ein Comic oder Manga, das der Reihe nehmen und sie mit anbieten
+    var h = out[0];
+    if (!h || h.cover) return Promise.resolve(out);
+    return record(code).then(function (m) { return m.comic ? series(h.title, h.by || m.by) : null; }).then(function (s) {
+      if (!s) return out;
+      h.cover = s.cover;
+      s.extra = T("Ganze Reihe");
+      out.push(s);
+      return out;
+    }).catch(function () { return out; });
   }
   function byIsbn(code, early) {
     var lost = 0, start = Date.now();
@@ -381,7 +416,7 @@ var Sources = (function () {
       if (lost === 2) throw new Error("Bücher nicht erreichbar");
       var open = r[0][0], here = r[1][0], out = open && here ? [Object.assign({}, open, { title: here.title, by: here.by || open.by, total: here.total || open.total, cover: open.cover || here.cover, text: open.text || here.text })] : open ? [open] : here ? [here] : [];
       out.part = lost > 0;
-      return out;
+      return withSeries(code, out);
     });
   }
   // Bücher mit eigenem Artikel in der deutschen Wikipedia. Die Kurzbeschreibung dort lautet etwa „Roman von Frank Schätzing (2004)“.
@@ -935,5 +970,5 @@ var Sources = (function () {
     });
   }
 
-  return { games: games, newMangas: newMangas, newBooks: newBooks, newPodcasts: newPodcasts, search: search, near: near, alike: alike, details: details, info: info, cast: cast, episodes: episodes, manga: manga, animes: animes, people: people, anyone: anyone, works: worksOf, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
+  return { series: series, games: games, newMangas: newMangas, newBooks: newBooks, newPodcasts: newPodcasts, search: search, near: near, alike: alike, details: details, info: info, cast: cast, episodes: episodes, manga: manga, animes: animes, people: people, anyone: anyone, works: worksOf, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
 })();
