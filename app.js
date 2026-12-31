@@ -169,7 +169,7 @@
   // Kopf jeder Seite: Name links, rechts immer dieselben Werkzeuge.
   function head(title, sub, tools, find) {
     return '<div class="hd"><div><h1>' + title + "</h1>" + (sub ? "<p>" + sub + "</p>" : "") + '</div><div class="to">'
-      + (find ? '<label class="search">' + icon("search") + '<input type="search" id="find" placeholder="' + T("Suchen") + '" aria-label="' + T("In meinen Titeln suchen") + '" autocomplete="off" enterkeyhint="search" value="' + esc(view.find) + '"></label>' : "")
+      + (find ? '<label class="search">' + icon("search") + '<input type="search" id="find" placeholder="' + T("In meinen Titeln") + '" aria-label="' + T("In meinen Titeln suchen") + '" autocomplete="off" enterkeyhint="search" value="' + esc(view.find) + '"></label>' : "")
       + (tools || "") + '<a class="primary add pc" href="' + link("neu") + '">' + icon("plus") + T("Hinzufügen") + '</a></div></div><div id="found"></div>';
   }
 
@@ -706,8 +706,10 @@
     var t = nameWords(h.title).join(" "), want = nameWords(q).join(" ");
     return t === want ? 3 : t.indexOf(want + " ") === 0 ? 2 : want.split(" ").every(function (w) { return (" " + t).indexOf(" " + w) >= 0; }) ? 1 : 0;
   }
+  function markKind() { each('[data-swipe="find"] .chip', function (c) { c.setAttribute("aria-pressed", c.getAttribute("data-v") === view.kind); }); }
   var turn = 0, timer, typo = {};
   function search() {
+    if (window.Scanner && Scanner.isbn(view.q) && view.kind && view.kind !== "Buch") { view.kind = ""; markKind(); } // eine ISBN ist immer ein Buch, egal was gewählt war
     var u = understand(view.q), mine = ++turn, q = u.q, only = view.kind || u.kind, kinds = (only ? [only] : KINDS).filter(function (k) { return Sources.search[k]; });
     if (q.length === 1) return;
     kinds.forEach(function (k) {
@@ -794,7 +796,9 @@
     if (!box) return;
     var who = q.length > 2 ? asked[fold(q)] : null, busy = who && (who.busy || who.works && who.works.length);
     var kinds = (only ? [only] : KINDS).filter(function (k) { return Sources.search[k]; }), max = only ? 40 : 4, best = [], fits = !!(who && who.list.length);
-    var none = '<p class="quiet">' + T("Nichts gefunden. Prüfe die Schreibweise oder trag den Titel von Hand ein.") + "</p>";
+    var digits = view.q.replace(/[^0-9Xx]/g, ""), typo_ = window.Scanner && !Scanner.isbn(view.q) && /^\s*(isbn[-: ]*)?[\dXx\s-]+$/i.test(view.q) && digits.length > 8 && digits.length < 15;
+    var none = '<p class="quiet">' + T(typo_ ? "Diese ISBN stimmt nicht. Prüfe die Ziffern, sie steht auf der Rückseite über dem Strichcode." : /^\d{13}$/.test(q) ? "Dieses Buch steht in keinem der Verzeichnisse. Such nach dem Titel oder trag es von Hand ein." : "Nichts gefunden. Prüfe die Schreibweise oder trag den Titel von Hand ein.") + "</p>";
+    if (typo_) { box.innerHTML = none; return; }
     function sameAs(all) { return function (h) { return !all.some(function (w) { return same(h, w); }); }; }
     var rows = kinds.map(function (k, n) {
       var r = view.hits[k + "|" + low] || { wait: true }, theirs = worksBy(who, k, q), all = r.list || [];
@@ -1838,6 +1842,8 @@
     if (!box) return;
     var r = q ? Store.all().filter(function (i) { return (i.title + " " + i.by).toLowerCase().indexOf(q) >= 0; }) : [];
     box.innerHTML = !q ? "" : r.length ? '<div class="grid">' + r.map(tile).join("") + "</div>" : '<p class="quiet">' + T("Kein gespeicherter Titel passt zu „{0}“.", esc(view.find)) + "</p>";
+    // Das Feld sucht in den eigenen Titeln. Von hier geht es mit einem Tipp in die große Suche, eine ISBN gleich zum Buch.
+    if (q && !demo) box.insertAdjacentHTML(r.length ? "beforeend" : "afterbegin", '<button type="button" class="' + (r.length ? "plain" : "primary") + ' everywhere" data-do="everywhere">' + icon("search") + "<span>" + (window.Scanner && Scanner.isbn(view.find) ? T("Buch mit dieser ISBN suchen") : T("Neuen Titel suchen: „{0}“", esc(view.find.trim()))) + "</span></button>");
     if (q) say(amount(r.length, "Titel gefunden", "Titel gefunden"));
     document.body.classList.toggle("finding", !!q);
   }
@@ -1958,6 +1964,7 @@
     },
     rank: function (b, id, v) { Store.moveRank(id, Number(v)); draw(true); },
     "no-tmdb": function () { Tmdb.set(""); draw(true); toast(T("Der Schlüssel ist gelöscht.")); },
+    everywhere: function () { view.q = view.find.trim(); view.kind = ""; view.way = ""; location.hash = link("neu"); },
     "rank-kind": function (b, id, v) { view.rankKind = v; view.sorting = ""; draw(true); },
     sorting: function (b, id, v) { view.sorting = view.sorting === v ? "" : v; draw(true); },
     ranks: function (b, id, v) { view.ranks[v] = !view.ranks[v]; draw(true); },
@@ -2141,7 +2148,7 @@
     else if (t.getAttribute("data-type") === "note") { if (!Store.update(t.getAttribute("data-id"), { note: t.value })) full(); }
   });
   // „Suchen“ auf der Tastatur blendet sie aus, damit man die Treffer sieht.
-  document.addEventListener("keydown", function (e) { if ((e.key === "Enter" || e.keyCode === 13) && e.target.type === "search") e.target.blur(); });
+  document.addEventListener("keydown", function (e) { if ((e.key === "Enter" || e.keyCode === 13) && e.target.type === "search") { e.target.blur(); if (e.target.id === "find" && window.Scanner && Scanner.isbn(view.find)) actions.everywhere(); } });
   document.addEventListener("change", function (e) {
     var t = e.target, what = t.getAttribute("data-change"), id = t.getAttribute("data-id");
     if (what === "now") actions.step(t, id, (parseInt(t.value, 10) || 0) - Store.get(id).now);

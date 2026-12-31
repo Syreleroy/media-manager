@@ -1,7 +1,7 @@
-var VERSION = {"nr": "1.33", "neu": ["Alle Ranglisten auf einer Seite, jetzt mit bis zu 500 Plätzen je Kategorie", "Bilder laden schneller und flackern nicht mehr", "Filmplakate von TMDB mit eigenem Schlüssel"], "in": {
-  "en": ["All rankings on one page, now with up to 500 places per category", "Pictures load faster and no longer flicker", "Movie posters from TMDB with your own key"],
-  "fr": ["Tous les classements sur une page, jusqu’à 500 places par catégorie", "Les images se chargent plus vite et ne clignotent plus", "Affiches de TMDB avec ta propre clé"],
-  "es": ["Todas las clasificaciones en una página, hasta 500 puestos por categoría", "Las imágenes cargan más rápido y ya no parpadean", "Carteles de TMDB con tu propia clave"],
-  "it": ["Tutte le classifiche in una pagina, fino a 500 posti per categoria", "Le immagini si caricano più in fretta e non sfarfallano più", "Locandine di TMDB con la tua chiave"],
-  "tr": ["Tüm sıralamalar tek sayfada, kategori başına 500 yere kadar", "Görseller daha hızlı yükleniyor ve artık titremiyor", "Kendi anahtarınla TMDB afişleri"]
+var VERSION = {"nr": "1.34", "neu": ["ISBN lässt sich in jedes Suchfeld tippen, und die Suche auf dem Start führt mit einem Tipp zu neuen Titeln"], "in": {
+  "en": ["You can type an ISBN into any search field, and the search on the home page leads to new titles with one tap"],
+  "fr": ["Un ISBN peut être saisi dans chaque champ de recherche, et la recherche de l’accueil mène aux nouveaux titres en un geste"],
+  "es": ["Puedes escribir un ISBN en cualquier buscador, y la búsqueda del inicio lleva a títulos nuevos con un toque"],
+  "it": ["Puoi digitare un ISBN in ogni campo di ricerca, e la ricerca iniziale porta a nuovi titoli con un tocco"],
+  "tr": ["ISBN’i her arama alanına yazabilirsin, ana sayfadaki arama tek dokunuşla yeni başlıklara götürür"]
 }};

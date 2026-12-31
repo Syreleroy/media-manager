@@ -14,6 +14,11 @@ var LANG_WISH = "", LANG = (function () {
 document.documentElement.lang = LANG;
 // Reihenfolge: Englisch, Französisch, Spanisch, Italienisch, Türkisch
 var TEXTS = {
+  "Diese ISBN stimmt nicht. Prüfe die Ziffern, sie steht auf der Rückseite über dem Strichcode.": ["This ISBN is not valid. Check the digits, it is printed on the back above the barcode.", "Cet ISBN n’est pas valide. Vérifie les chiffres, il est imprimé au dos au-dessus du code-barres.", "Este ISBN no es válido. Revisa las cifras, está en la contraportada sobre el código de barras.", "Questo ISBN non è valido. Controlla le cifre, è stampato sul retro sopra il codice a barre.", "Bu ISBN geçerli değil. Rakamları kontrol et, arka kapakta barkodun üzerinde yazar."],
+  "Dieses Buch steht in keinem der Verzeichnisse. Such nach dem Titel oder trag es von Hand ein.": ["This book is not in any of the catalogs. Search by title or enter it by hand.", "Ce livre ne figure dans aucun catalogue. Cherche par titre ou saisis-le à la main.", "Este libro no está en ninguno de los catálogos. Búscalo por título o introdúcelo a mano.", "Questo libro non è in nessuno dei cataloghi. Cerca per titolo o inseriscilo a mano.", "Bu kitap hiçbir katalogda yok. Başlığa göre ara veya elle ekle."],
+  "Buch mit dieser ISBN suchen": ["Find the book with this ISBN", "Chercher le livre avec cet ISBN", "Buscar el libro con este ISBN", "Cerca il libro con questo ISBN", "Bu ISBN’li kitabı ara"],
+  "Neuen Titel suchen: „{0}“": ["Search for a new title: “{0}”", "Chercher un nouveau titre : « {0} »", "Buscar un título nuevo: «{0}»", "Cerca un nuovo titolo: “{0}”", "Yeni başlık ara: “{0}”"],
+  "In meinen Titeln": ["In my titles", "Dans mes titres", "En mis títulos", "Nei miei titoli", "Başlıklarımda"],
   "Filmplakate": ["Movie posters", "Affiches de films", "Carteles de películas", "Locandine dei film", "Film afişleri"],
   "TMDB nimmt den Schlüssel nicht mehr an.": ["TMDB no longer accepts this key.", "TMDB n’accepte plus cette clé.", "TMDB ya no acepta esta clave.", "TMDB non accetta più questa chiave.", "TMDB bu anahtarı artık kabul etmiyor."],
   "TMDB nimmt diesen Schlüssel nicht an.": ["TMDB does not accept this key.", "TMDB n’accepte pas cette clé.", "TMDB no acepta esta clave.", "TMDB non accetta questa chiave.", "TMDB bu anahtarı kabul etmiyor."],
