@@ -394,11 +394,12 @@ var Sources = (function () {
     });
   }
   // fyyd.de, ein offenes Verzeichnis für Podcasts. Das Bild kommt aus dem Feed des Podcasts, so wie in jeder Podcast-App.
+  function fromFyyd(p) {
+    return { src: "fy:" + p.id, kind: "Podcast", title: plain(p.title), year: "", cover: /^https:/.test(p.imgURL || "") ? p.imgURL : "", link: p.url_fyyd || "https://fyyd.de", by: plain(p.author), text: brief(plain(p.description || p.subtitle)), de: /^de/i.test(p.language || "") };
+  }
   function fyyd(q, field) {
     return getJson("https://api.fyyd.de/0.2/search/podcast?count=30&" + (field || "title") + "=" + encodeURIComponent(q)).then(function (d) {
-      return list(d.data).filter(function (p) { return p.title; }).map(function (p) {
-        return { src: "fy:" + p.id, kind: "Podcast", title: plain(p.title), year: "", cover: /^https:/.test(p.imgURL || "") ? p.imgURL : "", link: p.url_fyyd || "https://fyyd.de", by: plain(p.author), text: brief(plain(p.description || p.subtitle)), de: /^de/i.test(p.language || "") };
-      });
+      return list(d.data).filter(function (p) { return p.title; }).map(fromFyyd);
     });
   }
   function fyydAll(q) { // "title" sucht nur im Namen, "term" auch bei den Leuten, die ihn machen
@@ -881,17 +882,21 @@ var Sources = (function () {
       return list(d.data).filter(function (m) { return /^(manga|manhwa|manhua|oel)$/.test(m.type) && !/^(pornographic|erotica)$/.test(m.content_rating); }).map(function (m) { return Object.assign(fromManga(m), { date: published(m, "start") }); });
     });
   }
-  // Bestenlisten von Apple für Deutschland. Apple erlaubt Bild und Titel nur mit einem Link zum eigenen Laden, deshalb zeigt jeder Eintrag dorthin.
-  function charts(kind) {
-    return getJson("https://itunes.apple.com/de/rss/" + (kind === "Buch" ? "topebooks" : "toppodcasts") + "/limit=100/json").then(function (d) {
-      return list(d.feed && d.feed.entry).map(function (e) {
-        function at(n) { return e[n] && e[n].label || ""; }
-        var url = list(e.link)[0], big = list(e["im:image"]).slice(-1)[0], date = day(at("im:releaseDate"));
-        return { src: "apple:" + (e.id && e.id.attributes && e.id.attributes["im:id"]), kind: kind, title: at("im:name"), by: at("im:artist"), year: kind === "Buch" ? date.slice(0, 4) : "", date: date,
-          cover: big ? big.label.replace(/\/\d+x\d+bb\.(png|jpg)$/, kind === "Buch" ? "/400x600bb.jpg" : "/400x400bb.jpg") : "", link: url && url.attributes ? url.attributes.href : "", genres: [], text: plain(at("summary")) };
-      }).filter(function (h) { return h.title && !/undefined/.test(h.src); });
+  function newBooks(from, to) { // Bücher mit eigenem Artikel in irgendeiner Wikipedia, sonst käme zu viel Unbekanntes
+    return ask('SELECT ?w ?wLabel ?wDescription ?links ?date (SAMPLE(?n) AS ?by) WHERE { { SELECT ?w ?links (MIN(?x) AS ?date) WHERE { ?w wdt:P577 ?x. hint:Prior hint:rangeSafe true. FILTER(?x >= "' + from + 'T00:00:00Z"^^xsd:dateTime && ?x <= "' + to + 'T00:00:00Z"^^xsd:dateTime) '
+      + "?w wdt:P31 ?t; wikibase:sitelinks ?links. FILTER(?links > 0 && ?t IN (wd:Q7725634, wd:Q8261, wd:Q47461344, wd:Q571, wd:Q49084)) } GROUP BY ?w ?links ORDER BY DESC(?links) LIMIT 60 } "
+      + 'OPTIONAL { ?w wdt:P50 ?a. ?a rdfs:label ?n. FILTER(LANG(?n) = "en" || LANG(?n) = "mul") } ' + LABEL + "} GROUP BY ?w ?wLabel ?wDescription ?links ?date ORDER BY DESC(?links)").then(function (r) {
+      return r.filter(function (x) { return !/^Q\d+$/.test(x.wLabel); }).map(function (x) {
+        var q = tail(x.w);
+        return { src: "wd:" + q, kind: "Buch", title: x.wLabel, by: x.by || "", year: x.date.slice(0, 4), cover: "", link: "https://www.wikidata.org/wiki/" + q, text: x.wDescription || "", genres: [], date: day(x.date) };
+      });
+    });
+  }
+  function newPodcasts() { // gerade beliebt bei fyyd, mit dem Tag der letzten Folge
+    return getJson("https://api.fyyd.de/0.2/feature/podcast/hot?count=40&language=" + LANG).then(function (d) {
+      return list(d.data).filter(function (p) { return p.title; }).map(function (p) { return Object.assign(fromFyyd(p), { date: day(p.lastpub) }); });
     });
   }
 
-  return { games: games, newMangas: newMangas, charts: charts, search: search, near: near, alike: alike, details: details, info: info, cast: cast, episodes: episodes, manga: manga, animes: animes, people: people, anyone: anyone, works: worksOf, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
+  return { games: games, newMangas: newMangas, newBooks: newBooks, newPodcasts: newPodcasts, search: search, near: near, alike: alike, details: details, info: info, cast: cast, episodes: episodes, manga: manga, animes: animes, people: people, anyone: anyone, works: worksOf, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
 })();

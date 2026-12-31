@@ -25,20 +25,13 @@
   function logoUrl(name) { return "https://commons.wikimedia.org/wiki/Special:FilePath/" + encodeURIComponent(name) + "?width=330"; }
   // Ohne Bild gibt es ein eigenes Ersatzcover: Farbe und Muster je Kategorie (app.css, .k-Film und Co.), dazu Titel und Jahr.
   function cover(o, cls) {
-    var own = Own ? Own.get(o.id) : "", more = !own && !demo && window.Coverquellen ? Coverquellen.cover(o, function () { if (path() === "t/" + o.id && Coverquellen.shop(o) && !typing()) draw(true); else renew(o); }) : "";
-    if (more) o = Object.assign({}, o, { cover: more });
+    var own = Own ? Own.get(o.id) : "";
     var logo = !o.cover && o.logo && !demo; // ohne Cover hilft der Schriftzug des Titels
     var head = '<div data-cover-of="' + esc(o.id || "") + '" data-size="' + (cls || "") + '" data-src="' + esc(o.src || "") + '" class="cover k-' + o.kind + " " + (cls || "");
     if (own) return head + '"><img src="' + own + '" alt=""></div>';
     if (logo) return head + " logo" + logoLook(o.logo) + '" data-logo="' + esc(o.logo) + '">' + plain(o) + '<img loading="lazy" src="' + logoUrl(o.logo) + '" alt=""></div>';
     return head + (o.kind === "Podcast" && o.cover ? " square" : "") + '">' + plain(o)
       + (o.cover ? "<img " + (demo ? 'data-cover="' : (/big/.test(cls) ? "" : 'loading="lazy" ') + 'referrerpolicy="' + (o.cover.indexOf("mangabaka") > 0 ? "strict-origin-when-cross-origin" : "no-referrer") + '" src="') + esc(o.cover) + '" alt="">' : "") + "</div>";
-  }
-  function renew(o) { // alle Stellen, an denen dieser Titel gerade steht
-    each(".cover", function (e) {
-      if (o.src ? e.getAttribute("data-src") !== o.src : e.getAttribute("data-cover-of") !== o.id) return;
-      e.outerHTML = cover(Store.get(e.getAttribute("data-cover-of")) || Object.assign({}, o, { id: "" }), e.getAttribute("data-size"));
-    });
   }
   function plain(o) { return '<b aria-hidden="true" lang="' + LANG + '">' + esc(o.title) + '</b><small aria-hidden="true">' + esc(String(o.year || "").slice(0, 4)) + "</small>" + icon(o.kind); }
   // Schriftzüge gibt es in allen Farben. Einfarbige zeigt die App weiß, bunte bleiben, wie sie sind, bei Bedarf auf heller Fläche.
@@ -87,7 +80,7 @@
   function sharpen() {
     if (demo || navigator.connection && navigator.connection.saveData) return;
     each(".cover.big > img", function (small) {
-      var src = small.src.replace("/medium_portrait/", "/original_untouched/").replace("image.tmdb.org/t/p/w342/", "image.tmdb.org/t/p/w780/").replace(/(covers\.openlibrary\.org\/b\/id\/\d+)-M\./, "$1-L."), img = new Image();
+      var src = small.src.replace("/medium_portrait/", "/original_untouched/").replace(/(covers\.openlibrary\.org\/b\/id\/\d+)-M\./, "$1-L."), img = new Image();
       if (src === small.src || !/^https:/.test(src)) return;
       img.alt = "";
       img.referrerPolicy = "no-referrer";
@@ -356,7 +349,7 @@
   function pageTitle(id) {
     var o = Store.get(id);
     if (!o) return empty(T("Diesen Titel gibt es nicht mehr"), T("Er wurde vielleicht gelöscht."));
-    var next = nextUp(o), shop = !demo && window.Coverquellen ? Coverquellen.shop(o) : "", facts = [info(o), size(o), o.minutes ? T("{0} Minuten", o.minutes) : "", RUN[o.run] ? T(RUN[o.run]) : ""].filter(Boolean).join(", ");
+    var next = nextUp(o), facts = [info(o), size(o), o.minutes ? T("{0} Minuten", o.minutes) : "", RUN[o.run] ? T(RUN[o.run]) : ""].filter(Boolean).join(", ");
     return '<div class="one"><div class="mini"><button type="button" class="round" data-do="back" aria-label="' + T("Zurück") + '">' + icon("back") + "</button>" + cover(o, "tiny") + '<strong aria-hidden="true">' + esc(o.title) + "</strong></div>"
       + '<div class="hero"><div class="glow" aria-hidden="true">' + cover(o, "behind") + "</div>" + backButton() + heart(o.fav, "fav", id) + '<div class="head">' + cover(o, "big") + '<div class="about"><h1>' + esc(o.title) + "</h1><p>" + facts + (o.by ? "<br>" + esc(o.by) : "") + (o.genres.length ? "<br>" + esc(o.genres.map(T1).join(", ")) : "") + "</p></div></div></div>"
       + '<div class="duo">' + rankButton(o) + trailer(o) + listButton(o) + "</div>" + rankLine(o) + '<h2 class="hidden">' + T("Status") + "</h2>" + statusRow(o)
@@ -371,7 +364,6 @@
       + '<div id="dates">' + datesBox(o) + "</div>"
       + '<div id="cast">' + castBox(o) + "</div>"
       + '<div id="info">' + infoBox(o) + "</div>"
-      + (shop ? '<p><a class="more" href="' + esc(shop) + '" target="_blank" rel="noopener noreferrer">' + icon("link") + T("Bei Apple Books ansehen") + "</a></p>" : "")
       + (o.link ? '<p><a class="more" href="' + esc(o.link) + '" target="_blank" rel="noopener noreferrer">' + icon("link") + T("Seite zum Titel öffnen") + "</a></p>" : "")
       + '<details><summary>' + T("Angaben ändern") + '</summary><form data-form="edit" data-id="' + id + '">' + fields(o) + '<button class="primary">' + T("Speichern") + '</button></form></details>'
       + '<button type="button" class="danger" data-do="remove" data-id="' + id + '">' + icon("trash") + T("Titel löschen") + "</button></div>";
@@ -1090,13 +1082,13 @@
   // Je Art eine Reihe. Die Listen gelten zwölf Stunden, dann wird neu gefragt.
   var NEUHEITEN = "media-manager-neuheiten", releases = {}, relBusy = {}, relFail = {};
   try { releases = JSON.parse(localStorage.getItem(NEUHEITEN)) || {}; } catch (e) { /* neu laden */ }
+  ["Buch", "Podcast"].forEach(function (k) { if (releases[k] && releases[k].list.some(function (h) { return /^apple:/.test(h.src); })) delete releases[k]; }); // aus 1.30
   Object.keys(releases).forEach(function (k) { view.hits["neu|" + k] = { list: releases[k].list }; });
   var RELEASE = { Film: "Neu im Kino", Serie: "Serien diese Woche", Anime: "Anime diese Woche", Manga: "Neue Manga", Buch: "Neue Bücher", Podcast: "Neue Podcast-Folgen", Spiel: "Neue Spiele" };
-  function apple() { return window.Coverquellen && Coverquellen.state().apple; }
   function byDate(a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }
   function loadRelease(kind) {
     var key = kind === "Anime" ? "Serie" : kind, r = releases[key];
-    if (demo || relBusy[key] === "wait" || Date.now() - (relFail[key] || 0) < 20000 || r && Date.now() - r.at < 432e5 || (key === "Buch" || key === "Podcast") && !apple()) return;
+    if (demo || relBusy[key] === "wait" || Date.now() - (relFail[key] || 0) < 20000 || r && Date.now() - r.at < 432e5) return;
     relBusy[key] = "wait";
     function keep(list, done) {
       releases[key] = { at: done ? Date.now() : 0, list: list.slice(0, 60).map(function (h) { return Object.assign({}, h, { text: String(h.text || "").slice(0, 600) }); }) };
@@ -1108,7 +1100,8 @@
       : key === "Serie" ? airWeek(keep)
       : key === "Manga" ? Sources.newMangas(shift(-120))
       : key === "Spiel" ? Sources.games(shift(-30), shift(60)).then(function (l) { return l.slice(0, 30).sort(byDate); })
-      : Sources.charts(key).then(function (l) { return l.filter(function (h) { return h.date >= shift(key === "Buch" ? -45 : -14); }); })
+      : key === "Buch" ? Sources.newBooks(shift(-120), shift(60)).then(function (l) { return l.sort(byDate).reverse(); })
+      : Sources.newPodcasts().then(function (l) { return l.filter(function (h) { return h.date >= shift(-14); }); })
     ).then(function (l) { keep(l, true); }, function () { relBusy[key] = "error"; relFail[key] = Date.now(); releasesChanged(); });
   }
   function airWeek(early) { // sieben Tage nacheinander, TVmaze erlaubt 20 Anfragen in 10 Sekunden
@@ -1137,8 +1130,8 @@
       : h.kind === "Buch" ? h.by : h.kind === "Podcast" ? T("Folge vom {0}", dateText(h.date, { day: "numeric", month: "short" })) : when(h.date) + ", " + h.extra;
   }
   function releaseCell(h) {
-    var have = saved(h), shop = !have && h.src.indexOf("apple:") === 0, open_ = have ? '<a class="tile" href="' + link("t/" + have.id) + '">' : shop ? '<a class="tile" target="_blank" rel="noopener noreferrer" href="' + esc(h.link) + '">' : '<div class="tile">';
-    return '<div class="cell">' + open_ + '<div class="art">' + cover(h) + "</div><strong>" + esc(h.title) + "</strong><span>" + esc(releaseText(h)) + "</span>" + (have || shop ? "</a>" : "</div>")
+    var have = saved(h), open_ = have ? '<a class="tile" href="' + link("t/" + have.id) + '">' : '<div class="tile">';
+    return '<div class="cell">' + open_ + '<div class="art">' + cover(h) + "</div><strong>" + esc(h.title) + "</strong><span>" + esc(releaseText(h)) + "</span>" + (have ? "</a>" : "</div>")
       + (have ? '<span class="round on" aria-label="' + T("Gespeichert") + '" role="img">' + icon("check") + "</span>" : '<button type="button" class="round" aria-label="' + esc(T("{0} hinzufügen", h.title)) + '" data-do="add" data-v="' + esc(h.src) + '">' + icon("plus") + "</button>") + "</div>";
   }
   function weeks(all) { // Filmstarts nach Wochen, die laufende ist hervorgehoben
@@ -1156,15 +1149,14 @@
     var only = view.fresh || "", kinds = only ? [only] : KINDS;
     return head(T("Neuerscheinungen")) + calendarTabs("neues") + '<div class="chips swipe" data-swipe="fresh">' + chip(T("Alle"), !only, "fresh", "") + KINDS.map(function (k) { return chip(T(MANY[k]), only === k, "fresh", k); }).join("") + "</div>"
       + kinds.map(function (k) {
-        var l = releaseList(k), shop = k === "Buch" || k === "Podcast", state = relBusy[k === "Anime" ? "Serie" : k], today = shift(0);
+        var l = releaseList(k), state = relBusy[k === "Anime" ? "Serie" : k], today = shift(0);
         if (k === "Film") l = l.filter(function (f) { return f.date <= today; }).slice(only ? -14 : -8).concat(l.filter(function (f) { return f.date > today; }).slice(0, 20));
         return '<div class="split full"><h2>' + T(RELEASE[k]) + "</h2>" + (!only && l.length > 5 ? '<button type="button" class="more" data-do="fresh" data-v="' + k + '" aria-label="' + T("Alle") + ", " + T(RELEASE[k]) + '">' + T("Alle") + "</button>" : "") + "</div>"
-          + (shop && !apple() ? '<div class="hint">' + T("Neue Bücher und Podcasts kommen aus den Bestenlisten von Apple. Apple erfährt dann deine IP-Adresse, mehr nicht.") + '<br><button type="button" class="plain" data-do="apple" data-v="1">' + T("Einschalten") + "</button></div>"
-            : l.length ? only === "Film" ? weeks(l) : '<div class="' + (only ? "grid" : "swipe covers") + '" data-swipe="new' + k + '">' + (only ? l : l.slice(0, 16)).map(releaseCell).join("") + "</div>"
+          + (l.length ? only === "Film" ? weeks(l) : '<div class="' + (only ? "grid" : "swipe covers") + '" data-swipe="new' + k + '">' + (only ? l : l.slice(0, 16)).map(releaseCell).join("") + "</div>"
             : state === "error" ? '<p class="quiet">' + T("{0} lassen sich gerade nicht laden.", T(MANY[k])) + ' <button type="button" class="more" data-do="news-again">' + T("Noch einmal versuchen") + "</button></p>"
             : state === "wait" || !releases[k === "Anime" ? "Serie" : k] ? '<p class="quiet">' + T("Wird geladen…") + "</p>" : '<p class="quiet">' + T("Hier ist noch nichts.") + "</p>");
       }).join("")
-      + '<p class="quiet source">' + T("Kino und Spiele: Wikidata, einzelne Termine können fehlen oder sich verschieben. Serien und Anime: {0}, Lizenz {1}. Manga: {2}.", out("https://www.tvmaze.com", "TVmaze"), BYSA, out("https://mangabaka.org", "MangaBaka")) + (apple() ? " " + T("Bücher: {0}. Podcasts: {1}.", out("https://books.apple.com/de", "Apple Books"), out("https://podcasts.apple.com/de", "Apple Podcasts")) : "") + "</p>";
+      + '<p class="quiet source">' + T("Kino, Bücher und Spiele: Wikidata, einzelne Termine können fehlen oder sich verschieben. Serien und Anime: {0}, Lizenz {1}. Manga: {2}. Podcasts: {3}.", out("https://www.tvmaze.com", "TVmaze"), BYSA, out("https://mangabaka.org", "MangaBaka"), out("https://fyyd.de", "fyyd")) + "</p>";
   }
   function releasesChanged() {
     var box = path() === "" && document.getElementById("cinema");
@@ -1460,7 +1452,7 @@
   // ---------- Profil mit Einstellungen ----------
   // Breit: links die Bereiche, rechts der Inhalt. Handy: erst die Liste, dann der Bereich als eigene Seite.
   function row(to, ic, name, more, on) { return '<a class="row" href="' + link(to) + '"' + (on ? ' aria-current="page"' : "") + ">" + icon(ic) + "<span>" + name + "</span>" + (more ? "<small>" + more + "</small>" : "") + '<i class="mob">' + icon("right") + "</i></a>"; }
-  var SECTIONS = { darstellung: ["sun", "Darstellung"], sprache: ["globe", "Sprache"], meldungen: ["bell", "Benachrichtigungen"], cover: ["image", "Cover und Quellen"], sicherung: ["save", "Sicherung"], app: ["info", "Über die App"] };
+  var SECTIONS = { darstellung: ["sun", "Darstellung"], sprache: ["globe", "Sprache"], meldungen: ["bell", "Benachrichtigungen"], sicherung: ["save", "Sicherung"], app: ["info", "Über die App"] };
   function sectionList() { return Object.keys(SECTIONS).filter(function (k) { return !demo || k === "darstellung" || k === "sicherung"; }); }
   function pageProfile(which) { // which: Bereich der Einstellungen, "bild" oder nichts
     var me = Profil.get(), at = which || (wide() ? "darstellung" : ""), all = Store.all();
@@ -1510,8 +1502,7 @@
       + '<p class="quiet">' + T("„Bewegung reduzieren“ und VoiceOver übernimmt die App von selbst aus den Einstellungen deines Geräts.") + "</p>";
     if (which === "sprache") return card(languages()) + (window.Translate && Translate.able && Translate.installed() ? card("<h2>" + T("Übersetzer") + "</h2><p>" + T("Englische Beschreibungen übersetzt die App auf deinem Gerät, mit {0}. Das belegt {1} MB.", out("https://github.com/mozilla/translations", "Firefox Translations"), Translate.size) + '</p><button type="button" class="plain" data-do="no-translate">' + T("Übersetzer entfernen") + "</button>") : "");
     if (which === "meldungen") return tellSettings();
-    if (which === "cover") return coverSettings() + card("<h2>" + T("Woher die Daten kommen") + "</h2><p>" + T("Beim Suchen geht nur dein Suchwort dorthin. Deine Liste bleibt auf dem Gerät.") + '</p><a class="row" href="' + link("quellen") + '">' + icon("link") + T("Quellen und Lizenzen") + "</a>");
-    if (which === "app") return card("<h2>" + T("Version {0}", esc(VERSION.nr)) + "</h2><p>" + T("Neu: {0}.", newsOf(VERSION)) + '</p><button type="button" class="plain" data-do="look">' + T("Nach neuer Version suchen") + "</button>") + card('<a class="row" href="' + link("quellen") + '">' + icon("link") + T("Quellen und Lizenzen") + '</a><p class="quiet">' + T("Alle Dienste, von denen Texte, Bilder und Zahlen kommen.") + "</p>");
+    if (which === "app") return card("<h2>" + T("Version {0}", esc(VERSION.nr)) + "</h2><p>" + T("Neu: {0}.", newsOf(VERSION)) + '</p><button type="button" class="plain" data-do="look">' + T("Nach neuer Version suchen") + "</button>") + card('<a class="row" href="' + link("quellen") + '">' + icon("link") + T("Quellen und Lizenzen") + '</a><p class="quiet">' + T("Alle Dienste, von denen Texte, Bilder und Zahlen kommen.") + " " + T("Beim Suchen geht nur dein Suchwort dorthin. Deine Liste bleibt auf dem Gerät.") + "</p>");
     return card("<p>" + (demo ? "Deine Titel sind in deinem Claude-Konto gespeichert. Du siehst sie auf jedem Gerät, auf dem du angemeldet bist. Mit einer Sicherungsdatei hast du zusätzlich eine eigene Kopie."
         : T("Deine {0} Titel liegen nur in dieser App. Wenn du die App löschst, sind sie weg. Mit einer Sicherungsdatei holst du sie zurück oder nimmst sie auf ein anderes Gerät mit.", Store.all().length)) + '</p><p class="quiet">'
       + (last ? T("Letzte Sicherung: {0}", dateText(last)) : T("Noch keine Sicherung")) + '</p><button type="button" class="primary" data-do="backup">' + icon("share") + T("Sicherungsdatei speichern") + "</button>"
@@ -1552,16 +1543,6 @@
       + card("<h2>" + T("Auch bei geschlossener App") + "</h2><p>" + T("Übernimm bekannte Termine in den Kalender deines Geräts. Er erinnert dich um 9 Uhr am Tag selbst. Manga-Kapitel haben vorher kein Datum und fehlen deshalb.") + '</p><button type="button" class="plain" data-do="ics">' + icon("calendar") + T("In den Kalender meines Geräts") + "</button>");
   }
 
-  function coverSettings() {
-    var on = Coverquellen.state();
-    function onOff(name, what, v) { return '<div class="seg looks" role="group" aria-label="' + name + '">' + [["", "Aus"], ["1", "An"]].map(function (x) { return '<button type="button" data-do="' + what + '" data-v="' + x[0] + '" aria-pressed="' + (v === !!x[0]) + '">' + T(x[1]) + "</button>"; }).join("") + "</div>"; }
-    return card("<h2>Apple Books, Apple Podcasts</h2><p>" + T("Cover für Bücher, die sonst keines haben, auch nach dem Scannen, dazu neue Bücher und Podcasts. Apple verlangt dabei einen Link zum eigenen Laden.") + "</p>" + onOff("Apple", "apple", on.apple))
-      + card("<h2>MyAnimeList</h2><p>" + T("Cover für Anime und Manga. Sie kommen über Jikan, einen inoffiziellen Dienst, der auch einmal ausfallen kann.") + "</p>" + onOff("MyAnimeList", "mal", on.mal))
-      + card("<h2>TMDB</h2><p>" + T("Plakate für Filme und Serien. Du brauchst einen eigenen kostenlosen Schlüssel. Er bleibt auf diesem Gerät und steht in keiner Sicherung.") + "</p>"
-        + (on.tmdb ? '<p class="quiet">' + (on.bad ? T("TMDB nimmt den Schlüssel nicht mehr an.") : T("Eingeschaltet")) + '</p><button type="button" class="plain" data-do="no-tmdb">' + T("Schlüssel entfernen") + "</button>"
-          : '<form data-form="tmdb"><label>' + T("Schlüssel") + '<input name="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required></label><button class="plain">' + T("Prüfen und einschalten") + "</button></form><p>" + out("https://www.themoviedb.org/settings/api", T("Schlüssel bei TMDB holen")) + "</p>"));
-  }
-
   function pageSources() {
     var cc = "https://creativecommons.org/licenses/", zero = ["CC0", "https://creativecommons.org/publicdomain/zero/1.0/"];
     var list = [
@@ -1573,10 +1554,7 @@
       ["Open Library", "https://openlibrary.org", "Bücher und Buchcover", null],
       ["Deutsche Nationalbibliothek", "https://www.dnb.de", "Deutsche Bücher", zero],
       ["fyyd", "https://fyyd.de", "Podcasts mit Bild", null],
-      ["gpodder.net", "https://gpodder.net", "Podcasts", null],
-      ["TMDB", "https://www.themoviedb.org", "Plakate, nur wenn du sie einschaltest", null, '<img class="mark" loading="lazy" referrerpolicy="no-referrer" src="https://www.themoviedb.org/assets/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg" alt="TMDB"><span lang="en">This product uses the TMDB API but is not endorsed or certified by TMDB.</span>'],
-      ["Apple Books, Apple Podcasts", "https://books.apple.com/de", "Buchcover, neue Bücher und Podcasts, nur wenn du sie einschaltest", null],
-      ["MyAnimeList, Jikan", "https://jikan.moe", "Anime- und Mangacover, nur wenn du sie einschaltest", null]
+      ["gpodder.net", "https://gpodder.net", "Podcasts", null]
     ], parts = [
       ["Firefox Translations", "https://github.com/mozilla/translations", "Übersetzer auf dem Gerät", ["MPL 2.0", "https://www.mozilla.org/MPL/2.0/"]],
       ["Bergamot", "https://github.com/browsermt/bergamot-translator", "Übersetzer auf dem Gerät", ["MPL 2.0", "https://www.mozilla.org/MPL/2.0/"]],
@@ -1589,9 +1567,9 @@
         return "<li><strong>" + out(r[1], r[0]) + "</strong>" + (r[3] ? '<span class="license">' + out(r[3][1], r[3][0]) + "</span>" : "") + "<p>" + T(r[2]) + "</p>" + (r[4] ? '<p class="quiet">' + r[4] + "</p>" : "") + "</li>";
       }).join("") + "</ul>";
     }
-    return '<div class="one"><button type="button" class="back" data-do="back">' + icon("back") + T("Zurück") + "</button><h1>" + T("Quellen und Lizenzen") + "</h1><p>" + T("Danke an alle, die diese Daten sammeln und frei teilen. Die App ist kostenlos, ohne Werbung und gehört zu keinem dieser Dienste.") + "</p>"
+    return '<div class="one"><button type="button" class="back" data-do="back">' + icon("back") + T("Zurück") + "</button><h1>" + T("Quellen und Lizenzen") + "</h1><p>" + T("Danke an alle, die diese Daten sammeln und frei teilen.") + "</p>" + card("<h2>" + T("Über dieses Projekt") + "</h2><p>" + T("Media Manager ist ein nicht-kommerzielles Hobbyprojekt. Die App ist frei zugänglich und kostenlos, ohne Werbung, ohne Konto und ohne Käufe. Niemand verdient damit Geld.") + "</p><p>" + T("Die App gehört zu keinem der genannten Dienste und wird von keinem unterstützt oder geprüft. Sie bietet keine Filme, Serien, Bücher oder Spiele zum Ansehen oder Herunterladen an.") + "</p><p>" + T("Cover, Schriftzüge, Namen und Marken gehören den jeweiligen Rechteinhabern. Bilder lädt dein Gerät direkt bei den jeweiligen Anbietern, sie liegen nicht im Projekt.") + "</p><p>" + T("Du hast Rechte an einem Inhalt und möchtest ihn hier nicht sehen? Melde es {0}, dann wird er entfernt.", out("https://github.com/Syreleroy/media-manager/issues", T("auf der Projektseite"))) + "</p>")
       + "<h2>" + T("Daten und Bilder") + "</h2>" + rows(list) + "<h2>" + T("Bausteine der App") + "</h2>" + rows(parts)
-      + '<p class="quiet">' + T("Cover und Schriftzüge gehören den jeweiligen Rechteinhabern.") + " " + T("Bewertungen von IMDb, Rotten Tomatoes und Metacritic stehen so in Wikidata und können älter sein.") + "</p>"
+      + '<p class="quiet">' + T("Bewertungen von IMDb, Rotten Tomatoes und Metacritic stehen so in Wikidata und können älter sein.") + "</p>"
       + "<h2>" + T("Was wohin geht") + "</h2><p>" + T("Deine Liste, Sterne und Notizen bleiben auf dem Gerät. Die Dienste bekommen dein Suchwort, die Kennung eines Titels und wie bei jeder Internetseite deine IP-Adresse.") + "</p></div>";
   }
 
@@ -1865,7 +1843,6 @@
       if (!v) return set(false);
       Promise.resolve(Notification.requestPermission()).then(function (p) { set(p === "granted"); if (p === "granted") toast(T("Mitteilungen sind eingeschaltet.")); });
     },
-    apple: function (b, id, v) { if (!Coverquellen.set("apple", !!v)) full(); draw(true); },
     step: function (b, id, v) {
       var was = Store.get(id).state, o = Store.step(id, Number(v));
       if (!o) return full();
@@ -1981,8 +1958,6 @@
         else toast(T("{0} steht jetzt auf deiner Watchlist.", o.title), T("Öffnen"), function () { open(o.id); });
       });
     },
-    "no-tmdb": function () { Coverquellen.set("tmdb", ""); draw(true); },
-    mal: function (b, id, v) { if (!Coverquellen.set("mal", !!v)) full(); draw(true); },
     figure: function (b, id, v) { if (!Profil.set({ pic: v })) full(); draw(true); pop(".who-am-i .avatar"); },
     tone: function (b, id, v) { if (!Profil.set({ tone: v })) full(); draw(true); },
     "no-photo": function () { Own.set("profil", "").then(function () { if (Profil.get().pic === "foto") Profil.set({ pic: "fuchs" }); draw(true); }, full); },
@@ -2128,15 +2103,6 @@
       draw(true);
       if (sheet) drawSheet(); else location.hash = link("l/" + list_.id);
       return;
-    }
-    if (what === "tmdb") { // erst prüfen, dann merken
-      var key = el.key.value.trim();
-      if (!key) return;
-      return Coverquellen.test(key).then(function () {
-        if (!Coverquellen.set("tmdb", key)) full();
-        draw(true);
-        toast(T("TMDB ist eingeschaltet."));
-      }, function (e) { toast(T(e.status === 401 ? "TMDB nimmt diesen Schlüssel nicht an." : "TMDB ist gerade nicht erreichbar.")); });
     }
     var o = { title: el.title.value.trim(), kind: el.kind.value, year: el.year.value.trim(), total: el.total.value, where: el.where.value.trim(), cover: el.cover.value.trim(), link: el.link.value.trim(),
       genres: el.genres.value.split(",").map(function (g) { return UNT(g.trim()); }).filter(Boolean) };
@@ -2293,7 +2259,7 @@
     caches.open("bilder-1").then(function (c) {
       return c.keys().then(function (keys) {
         var mine = {}, spare = [];
-        Store.all().forEach(function (o) { var more = window.Coverquellen && Coverquellen.known(o); if (more) mine[more] = 1; if (o.cover) mine[o.cover] = 1; if (o.logo) mine[logoUrl(o.logo)] = 1; });
+        Store.all().forEach(function (o) { if (o.cover) mine[o.cover] = 1; if (o.logo) mine[logoUrl(o.logo)] = 1; });
         spare = keys.filter(function (k) { return !mine[k.url]; });
         keys.forEach(function (k) { delete mine[k.url]; });
         if (navigator.serviceWorker && navigator.serviceWorker.controller) storeCovers(Object.keys(mine));
@@ -2374,8 +2340,11 @@
       document.body.appendChild(s);
     });
   }, 60);
-  // Rest aus 1.27, der Schlüssel liegt jetzt bei „media-manager-cover“.
-  try { localStorage.removeItem("media-manager-tmdb"); localStorage.removeItem("media-manager-filmcover"); } catch (e) { /* Speicher gesperrt */ }
+  // 1.27 bis 1.30 konnten Cover von TMDB, MyAnimeList und Apple holen. Reste davon löschen, auch den Schlüssel.
+  try { ["tmdb", "filmcover", "cover", "coverliste"].forEach(function (k) { localStorage.removeItem("media-manager-" + k); }); } catch (e) { /* Speicher gesperrt */ }
+  if (window.caches && !demo) caches.open("bilder-1").then(function (c) {
+    return c.keys().then(function (keys) { keys.forEach(function (k) { if (/^https:\/\/(image\.tmdb\.org|cdn\.myanimelist\.net|is\d-ssl\.mzstatic\.com)\//.test(k.url)) c.delete(k, { ignoreVary: true }); }); });
+  }).catch(function () {});
   setTimeout(fillLogos, 3000);
   dailyCopy();
   setTimeout(loadOwnNews, 2000);

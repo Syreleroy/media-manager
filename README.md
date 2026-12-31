@@ -6,6 +6,8 @@
 
 ## Deutsch
 
+> **Frei zugänglich, kostenlos und nicht-kommerziell.** Keine Werbung, kein Konto, keine Käufe, niemand verdient damit Geld. Alles Weitere unter [Hinweis](#hinweis).
+
 Eine App für Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Du sammelst Titel auf einer Watchlist, zählst Folgen mit, vergibst Sterne und führst für jede Kategorie eine Rangliste. Die App ist kostenlos, braucht kein Konto und spricht Deutsch, Englisch, Französisch, Spanisch, Italienisch und Türkisch.
 
 ### Installieren
@@ -39,10 +41,9 @@ Eine App für Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Du samm
 - **Manga:** Beim Titel steht, wann die Reihe begann und endete und wann der Anime dazu lief.
 - **Eigenes Bild:** Öffne bei einem Titel „Angaben ändern“ und wähle ein Bild von deinem Gerät.
 - **Profil:** Auf dem Handy unten rechts, sonst links unten. Dort wählst du Namen, Figur, Farbe oder ein eigenes Foto und findest alle Einstellungen.
-- **Cover und Quellen:** In den Einstellungen schaltest du Buchcover von Apple Books, Cover von MyAnimeList und Plakate von TMDB (mit eigenem kostenlosem Schlüssel) ein.
 - **Sprache:** Stellst du im Profil unter „Einstellungen“ ein.
 - **Personen:** Suche Schauspieler, Regisseure, Autoren und Mangaka und füge ihre Titel hinzu. Auf dem Handy im Profil.
-- **Neuerscheinungen:** Neue Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Das Plus legt einen Titel auf deine Watchlist. Bücher und Podcasts kommen von Apple, erst wenn du das einschaltest. Auf dem Handy findest du die Seite unter „Kalender“.
+- **Neuerscheinungen:** Neue Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Das Plus legt einen Titel auf deine Watchlist. Auf dem Handy findest du die Seite unter „Kalender“.
 - **Kalender:** Zeigt neue Folgen und Filmstarts zu deinen Titeln und was du wann beendet hast. Mit „In den Kalender meines Geräts“ erinnert dich dein Gerät am Tag selbst.
 - **Benachrichtigungen:** Neues zu deinen Titeln steht oben auf dem Start. Im Profil unter „Benachrichtigungen“ schaltest du Mitteilungen ein. Sie kommen nur, solange die App offen ist oder wenn du sie öffnest.
 - **Listen:** Lege eigene Listen an und nimm auf der Seite eines Titels über „Liste“ Titel auf.
@@ -51,7 +52,19 @@ Eine App für Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Du samm
 - **Sicherung:** Deine Titel liegen nur auf deinem Gerät. Die App legt jeden Tag eine Kopie an und behält die letzten sieben. Tippe zusätzlich im Profil ab und zu auf „Jetzt sichern“ und bewahre die Datei außerhalb der App auf. Damit holst du deine Titel zurück oder nimmst sie auf ein anderes Gerät mit.
 - **Updates:** Gibt es eine neue Version, steht das oben in der App. Tippe auf „Aktualisieren“. Deine Titel bleiben erhalten.
 
+### Hinweis
+
+- Media Manager ist ein nicht-kommerzielles Hobbyprojekt. Die App ist frei zugänglich und kostenlos.
+- Sie gehört zu keinem der genannten Dienste und wird von keinem unterstützt oder geprüft.
+- Sie bietet keine Filme, Serien, Bücher oder Spiele zum Ansehen oder Herunterladen an, sondern ist eine Merkliste.
+- Cover, Schriftzüge, Namen und Marken gehören den jeweiligen Rechteinhabern. Bilder lädt das Gerät direkt bei den jeweiligen Anbietern. In diesem Projekt liegen sie nicht.
+- Titel, Bewertungen und Notizen bleiben auf dem Gerät. Die Dienste bekommen nur Suchwort, Kennung eines Titels und die IP-Adresse.
+- Angaben und Termine können falsch oder veraltet sein.
+- Du hast Rechte an einem Inhalt und möchtest ihn hier nicht sehen? Melde es über [Issues](https://github.com/Syreleroy/media-manager/issues), dann wird er entfernt.
+
 ## English
+
+> **Freely accessible, free of charge and non-commercial.** No ads, no account, no purchases, nobody makes money from it. See [Notice](#notice).
 
 An app for movies, series, anime, manga, books, podcasts and games. Keep a watchlist, track episodes, give ratings and keep a ranking for each category. The app is free, needs no account and speaks English, German, French, Spanish, Italian and Turkish.
 
@@ -87,7 +100,7 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 - **Your own picture:** Open "Edit details" on a title and choose a picture from your device.
 - **Language:** Choose it in the settings, which you find in your profile.
 - **People:** Search for actors, directors, authors and manga artists and add their titles. On phones, it's in your profile.
-- **New releases:** New movies, TV shows, anime, manga, books, podcasts and games. The plus adds a title to your watchlist. Books and podcasts come from Apple, only after you turn that on. On phones, the page is under "Calendar".
+- **New releases:** New movies, TV shows, anime, manga, books, podcasts and games. The plus adds a title to your watchlist. On phones, the page is under "Calendar".
 - **Calendar:** Shows new episodes and movie releases for your titles and what you finished when. "Add to my device’s calendar" lets your device remind you on the day.
 - **Notifications:** News about your titles is at the top of the home page. You can turn on notifications in your profile. They only arrive while the app is open or when you open it.
 - **Lists:** Create your own lists and add titles with "List" on a title’s page.
@@ -96,6 +109,16 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 - **Profile:** Tap your picture at the bottom right to choose a name, character, color or photo and to find favorites, people, the year in review and the settings.
 - **Backup:** Your titles are stored only on your device. The app keeps a daily copy, the last seven stay. Also tap "Back up now" in your profile now and then and keep the file outside the app. Use it to restore your titles or move them to another device.
 - **Updates:** When there is a new version, the app says so at the top. Tap "Update". Your titles are kept.
+
+### Notice
+
+- Media Manager is a non-commercial hobby project. The app is freely accessible and free of charge.
+- It is not affiliated with, endorsed or reviewed by any of the services named here.
+- It does not offer movies, shows, books or games to watch or download. It is a watchlist.
+- Covers, logos, names and trademarks belong to their respective owners. Your device loads images directly from their providers. They are not stored in this project.
+- Titles, ratings and notes stay on the device. The services only receive the search term, a title's identifier and the IP address.
+- Information and dates may be wrong or out of date.
+- Do you hold rights to something shown here and want it removed? Report it via [Issues](https://github.com/Syreleroy/media-manager/issues) and it will be taken out.
 
 ## Quellen / Sources
 
@@ -109,8 +132,5 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 - Deutsche Bücher / German books: [Deutsche Nationalbibliothek](https://www.dnb.de/sru), CC0
 - Podcasts: [fyyd](https://fyyd.de), [gpodder.net](https://gpodder.net) und die Bilder aus den Feeds der Podcasts / and the pictures from the podcast feeds
 - Übersetzer / Translator: [bergamot-translator](https://github.com/browsermt/bergamot-translator), [Firefox Translations](https://github.com/mozilla/translations), Mozilla Public License 2.0
-- Plakate, nur wenn eingeschaltet / Posters, only if turned on: [TMDB](https://www.themoviedb.org). This product uses the TMDB API but is not endorsed or certified by TMDB.
-- Anime- und Mangacover, nur wenn eingeschaltet / Anime and manga covers, only if turned on: MyAnimeList über / via [Jikan](https://jikan.moe)
-- Buchcover, neue Bücher und Podcasts, nur wenn eingeschaltet / Book covers, new books and podcasts, only if turned on: [Apple Books](https://books.apple.com), [Apple Podcasts](https://podcasts.apple.com)
 - Bewertungen / Ratings: Wikidata, TVmaze, Open Library
 - Schrift / Font: Inter (SIL Open Font License, `fonts/LICENSE.txt`). Symbole / Icons: Lucide (ISC)
