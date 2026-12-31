@@ -47,7 +47,7 @@
   function plain(o) { return '<b aria-hidden="true" lang="' + LANG + '">' + esc(o.title) + '</b><small aria-hidden="true">' + esc(String(o.year || "").slice(0, 4)) + "</small>" + icon(o.kind); }
   // Schriftzüge gibt es in allen Farben. Einfarbige zeigt die App weiß, bunte bleiben, wie sie sind, bei Bedarf auf heller Fläche.
   // Welcher Fall es ist, misst sie einmal je Schriftzug aus und merkt es sich.
-  var LOOKS = "media-manager-logos", logoLooks = {}, logoWait = false;
+  var LOOKS = "media-manager-logos-2", logoLooks = {}, logoWait = false;
   try { logoLooks = JSON.parse(localStorage.getItem(LOOKS)) || {}; } catch (e) { /* dann neu messen */ }
   function logoLook(name) { var l = logoLooks[name] || (/\.jpe?g$/i.test(name) ? "plate" : ""); return l && l !== "white" ? " " + l : ""; }
   function measure(img) {
@@ -59,7 +59,7 @@
     }
     if (!n) return "white";
     var mean = sum / n, spread = Math.sqrt(Math.max(0, square / n - mean * mean));
-    return n > w * h * .9 ? "plate" : spread < 40 ? "white" : mean > 150 && n > w * h * .45 ? "bare" : mean > 150 ? "white" : "plate"; // plate: heller Grund, bare: ohne Umfärben
+    return n > w * h * .9 ? mean > 190 ? "plate" : "full" : spread < 40 ? "white" : mean > 150 && n > w * h * .45 ? "bare" : mean > 150 ? "white" : "plate"; // plate: heller Grund, bare: ohne Umfärben, full: Bild mit eigenem Hintergrund
   }
   function checkLogos() {
     if (demo || logoWait || !window.fetch) return;
@@ -84,7 +84,7 @@
       return Promise.all(jobs);
     }).then(function () {
       try { localStorage.setItem(LOOKS, JSON.stringify(logoLooks)); } catch (e) { /* nicht schlimm */ }
-      each("[data-logo]", function (e) { var l = logoLooks[e.getAttribute("data-logo")]; if (l && e.classList.contains("logo")) { e.classList.toggle("plate", l === "plate"); e.classList.toggle("bare", l === "bare"); } });
+      each("[data-logo]", function (e) { var l = logoLooks[e.getAttribute("data-logo")]; if (l && e.classList.contains("logo")) { e.classList.toggle("plate", l === "plate"); e.classList.toggle("bare", l === "bare"); e.classList.toggle("full", l === "full"); } });
     }, function () { /* ohne Netz bleibt es weiß */ }).then(function () { logoWait = false; });
   }
   // Auf der Titelseite gibt es das Cover auch schärfer. Es kommt erst, wenn alles andere steht, und nur bis 450 KB. Manche Originale sind mehrere MB groß.
@@ -287,8 +287,11 @@
     if (genre && genresOf(items).indexOf(genre) < 0) genre = view.genre[key] = "";
     var show = items.filter(function (i) { return (!tab || i.state === tab) && (!genre || i.genres.indexOf(genre) >= 0); }).sort(SORTS[sort][1]);
     function off(what, text, lang) { return '<button type="button" class="chip off"' + (lang || "") + ' data-do="unfilter" data-id="' + esc(key) + '" data-v="' + what + '" aria-label="' + esc(T("{0} abwählen", text)) + '">' + esc(text) + icon("close") + "</button>"; }
-    return (tab || genre || sort !== "new" ? '<div class="chips active">' + (tab ? off("tab", T(tab), EN) : "") + (genre ? off("genre", T(genre)) : "") + (sort !== "new" ? off("sort", T(SORTS[sort][0])) : "") + "</div>" : "")
-      + (show.length ? pref.rows ? '<div class="rows">' + show.map(line).join("") + "</div>" : '<div class="grid">' + show.map(cell).join("") + "</div>" : '<p class="quiet">' + T("Hier ist noch nichts.") + '</p>');
+    var states = STATES.map(function (s) { return [s, items.filter(function (i) { return i.state === s; }).length]; }).filter(function (x) { return x[1] || x[0] === tab; });
+    function by(v, text, n) { return '<button type="button" class="chip"' + (v ? EN : "") + ' aria-pressed="' + (tab === v) + '" data-do="status" data-id="' + esc(key) + '" data-v="' + v + '">' + text + " <small>" + n + "</small></button>"; }
+    return '<div class="shelf' + (tab || genre ? " less" : "") + '"><div class="listbar"><h2>' + T("Alle Titel") + '</h2><div class="to">' + listTools(key) + '</div></div><div class="chips swipe states" data-swipe="states" role="group" aria-label="' + T("Status") + '">' + by("", T("Alle"), items.length) + states.map(function (x) { return by(x[0], T(x[0]), x[1]); }).join("") + "</div>"
+      + (genre || sort !== "new" ? '<div class="chips active">' + (genre ? off("genre", T(genre)) : "") + (sort !== "new" ? off("sort", T(SORTS[sort][0])) : "") + "</div>" : "")
+      + (show.length ? pref.rows ? '<div class="rows">' + show.map(line).join("") + "</div>" : '<div class="grid">' + show.map(cell).join("") + "</div>" : '<p class="quiet">' + T("Hier ist noch nichts.") + '</p>') + "</div>";
   }
   function cell(o) { // Kachel mit Haken für alles, was gerade läuft
     var fast = o.state === "In-progress" && !through(o) && DID[o.kind];
@@ -329,14 +332,14 @@
   }
   function pageAll() {
     var all = Store.all();
-    return head(T("Alle Medien"), amount(all.length, "Titel", "Titel"), listTools("alle"), true) + kindsRow() + (all.length ? '<div class="mob">' + row("ranglisten", "trophy", T("Ranglisten"), "") + "</div>" : "") + (all.length ? shelf("alle", all) : empty(T("Noch keine Titel"), T("Unter „Titel hinzufügen“ kannst du suchen oder in beliebten Titeln stöbern.")));
+    return head(T("Alle Medien"), amount(all.length, "Titel", "Titel"), "", true) + kindsRow() + (all.length ? '<div class="mob">' + row("ranglisten", "trophy", T("Ranglisten"), "") + "</div>" : "") + (all.length ? shelf("alle", all) : empty(T("Noch keine Titel"), T("Unter „Titel hinzufügen“ kannst du suchen oder in beliebten Titeln stöbern.")));
   }
   function pageKind(kind) {
     var items = Store.all().filter(function (i) { return i.kind === kind; }), best = Store.ranked(kind);
     if (!items.length) return head(T(MANY[kind])) + kindsRow(kind) + empty(T("Noch nichts hier"), T("Unter „Titel hinzufügen“ kannst du suchen oder in beliebten Titeln stöbern."));
     var sorting = view.sorting === kind;
-    return head(T(MANY[kind]), amount(items.length, "Titel", "Titel"), listTools(kind), true) + kindsRow(kind) + '<div class="split"><h2>' + T("Rangliste") + "</h2>" + (best.length ? '<button type="button" class="more" data-do="sorting" data-v="' + kind + '" aria-label="' + T(sorting ? "Fertig" : "Bearbeiten") + ", " + T("Rangliste") + '">' + T(sorting ? "Fertig" : "Bearbeiten") + "</button>" : "") + "</div>"
-      + (best.length ? ranking(kind, best, sorting) : '<p class="quiet">' + T("Noch leer. Nimm hier deinen ersten Titel auf.") + "</p>") + (sorting || !best.length ? rankPick(items) : "") + "<h2>" + T("Alle Titel") + "</h2>" + shelf(kind, items);
+    return head(T(MANY[kind]), amount(items.length, "Titel", "Titel"), "", true) + kindsRow(kind) + '<div class="split"><h2>' + T("Rangliste") + "</h2>" + (best.length ? '<button type="button" class="more" data-do="sorting" data-v="' + kind + '" aria-label="' + T(sorting ? "Fertig" : "Bearbeiten") + ", " + T("Rangliste") + '">' + T(sorting ? "Fertig" : "Bearbeiten") + "</button>" : "") + "</div>"
+      + (best.length ? ranking(kind, best, sorting) : '<p class="quiet">' + T("Noch leer. Nimm hier deinen ersten Titel auf.") + "</p>") + (sorting || !best.length ? rankPick(items) : "") + shelf(kind, items);
   }
   function pageRanks() { // alle Ranglisten auf einer Seite
     var all = Store.all(), only = view.rankKind || "", have = KINDS.filter(function (k) { return all.some(function (o) { return o.kind === k; }); });
@@ -624,8 +627,21 @@
       var now = Store.get(id);
       if (!s || !s.cover || !now || now.cover) return;
       Store.setInfo(id, { cover: s.cover });
+      volumeToManga(Store.get(id));
       if (path() === "t/" + id && !typing()) draw(true); else renew(Store.get(id));
     }, function () { artTried[id] = false; });
+  }
+  // Bis 1.35 kamen Mangabände per ISBN zu den Büchern. Wer schon mittendrin ist oder einen Platz in der Rangliste hat, bleibt, wie er ist.
+  function volumeToManga(o) {
+    if (o.kind !== "Buch" || !VOLUME.test(o.title) || !/mangabaka/.test(o.cover) || o.rank || o.now && o.state !== "Completed") return;
+    Store.setInfo(o.id, { kind: "Manga", total: null, now: 0 });
+  }
+  function moveVolumes() { // einmal, danach gilt, was jemand selbst einstellt
+    try {
+      if (localStorage.getItem("media-manager-baende")) return;
+      localStorage.setItem("media-manager-baende", "1");
+    } catch (e) { return; }
+    Store.all().slice().forEach(volumeToManga);
   }
   function fillSeriesArt() {
     var next = Store.all().filter(function (o) { return !o.cover && VOLUME.test(o.title) && artTried[o.id] === undefined; })[0];
@@ -835,7 +851,7 @@
     var ready = !rows.some(function (x) { return x.r.wait && x.kind !== "Buch"; });
     if (q && ready || busy) rows.sort(function (a, b) { return b.top - a.top || a.n - b.n; });
     var parts = rows.map(function (x) {
-      var k = x.kind, r = x.r, all = x.all, head = "<h2>" + (q ? T(MANY[k]) : T("Beliebt: {0}", T(MANY[k]))) + "</h2>";
+      var k = x.kind, r = x.r, all = x.all, head = "<h2>" + (q ? T(MANY[k === "Buch" && all.length && all.every(function (h) { return h.kind === "Manga"; }) ? "Manga" : k]) : T("Beliebt: {0}", T(MANY[k]))) + "</h2>";
       if (r.wait && !(all.length && (r.early || x.theirs.length))) {
         if (busy && !all.length && !only) return ""; // bei Namen keine sieben leeren Abschnitte zeigen
         return head + (all.length ? '<div class="hits">' + all.slice(0, max).map(hit).join("") + "</div>" : "") + ghosts(only ? 6 : all.length ? 1 : 2);
@@ -888,9 +904,27 @@
   }
   function hit(h) {
     var have = saved(h);
-    return '<div class="hit">' + cover(h, "tiny") + "<div><strong>" + esc(h.title) + "</strong><span>" + info(h) + (size(h) ? "<br>" + size(h) : "") + (h.by ? "<br>" + esc(h.by) : "") + (h.extra ? "<br>" + esc(h.extra) : "") + "</span></div>"
+    return '<div class="hit">' + (have ? '<a class="look" href="' + link("t/" + have.id) + '">' : '<button type="button" class="look" data-do="peek" data-v="' + esc(h.src) + '" aria-haspopup="dialog">') + cover(h, "tiny") + "<div><strong>" + esc(h.title) + "</strong><span>" + info(h) + (size(h) ? "<br>" + size(h) : "") + (h.by ? "<br>" + esc(h.by) : "") + (h.extra ? "<br>" + esc(h.extra) : "") + "</span></div>" + (have ? "</a>" : "</button>")
       + (have ? '<a class="round on" aria-label="' + esc(T("{0} ist gespeichert, öffnen", h.title)) + '" href="' + link("t/" + have.id) + '">' + icon("check") + "</a>"
         : '<button type="button" class="round" aria-label="' + esc(T("{0} hinzufügen", h.title)) + '" data-do="add" data-v="' + esc(h.src) + '">' + icon("plus") + "</button>") + "</div>";
+  }
+  // Vor dem Hinzufügen ansehen, ob es der richtige Titel ist. Gespeichert wird dabei nichts.
+  function peekSheet() {
+    var o = view.peek.o, facts = [info(o), size(o), o.minutes ? T("{0} Minuten", o.minutes) : "", RUN[o.run] ? T(RUN[o.run]) : ""].filter(Boolean).join(", ");
+    return '<div class="peek">' + cover(o, "mid") + "<div><p><strong>" + facts + "</strong>" + (o.by ? "<br>" + esc(o.by) : "") + (o.genres.length ? "<br>" + esc(o.genres.map(T1).join(", ")) : "") + (o.extra ? "<br>" + esc(o.extra) : "") + "</p>"
+      + (o.link ? '<a class="more" href="' + esc(o.link) + '" target="_blank" rel="noopener noreferrer">' + icon("link") + T("Seite zum Titel öffnen") + "</a>" : "") + "</div></div>"
+      + (infoBox(o) || (view.peek.wait ? '<p class="quiet" role="status">' + T("Wird geladen…") + "</p>" : ""));
+  }
+  function peek(src) {
+    var h = findHit(src), mine;
+    if (!h) return;
+    function whole_(x) { return Object.assign({ id: "", year: "", by: "", text: "", about: "", aboutLink: "", lang: LANG, logo: "", cover: "", link: "", now: 0 }, h, x, { genres: x.genres || h.genres || [], scores: x.scores || [], cast: [], animes: [] }); }
+    mine = view.peek = { o: whole_({}), wait: true };
+    openSheet(h.title, peekSheet, "peeking", '<button type="button" class="primary" data-do="add" data-v="' + esc(src) + '">' + icon("plus") + T("Zur Watchlist hinzufügen") + "</button>");
+    function show() { if (sheet && sheet.html === peekSheet && view.peek === mine) drawSheet(); }
+    Sources.details(h).then(function (full_) { mine.o = whole_(full_); show(); return Sources.info(mine.o); }).then(function (r) {
+      mine.o = whole_(Object.assign({}, mine.o, r.found, { cover: mine.o.cover || r.found.cover || "" }));
+    }).catch(function () { /* dann bleibt, was die Suche weiß */ }).then(function () { mine.wait = false; show(); });
   }
   function saved(h) { return Store.bySrc(h.src) || (h.imdb ? Store.bySrc("imdb:" + h.imdb) : null); }
   function findHit(src) {
@@ -1190,8 +1224,8 @@
       : h.kind === "Buch" ? h.by : h.kind === "Podcast" ? T("Folge vom {0}", dateText(h.date, { day: "numeric", month: "short" })) : when(h.date) + ", " + h.extra;
   }
   function releaseCell(h) {
-    var have = saved(h), open_ = have ? '<a class="tile" href="' + link("t/" + have.id) + '">' : '<div class="tile">';
-    return '<div class="cell">' + open_ + '<div class="art">' + cover(h) + "</div><strong>" + esc(h.title) + "</strong><span>" + esc(releaseText(h)) + "</span>" + (have ? "</a>" : "</div>")
+    var have = saved(h), open_ = have ? '<a class="tile" href="' + link("t/" + have.id) + '">' : '<button type="button" class="tile look" data-do="peek" data-v="' + esc(h.src) + '" aria-haspopup="dialog">';
+    return '<div class="cell">' + open_ + '<div class="art">' + cover(h) + "</div><strong>" + esc(h.title) + "</strong><span>" + esc(releaseText(h)) + "</span>" + (have ? "</a>" : "</button>")
       + (have ? '<span class="round on" aria-label="' + T("Gespeichert") + '" role="img">' + icon("check") + "</span>" : '<button type="button" class="round" aria-label="' + esc(T("{0} hinzufügen", h.title)) + '" data-do="add" data-v="' + esc(h.src) + '">' + icon("plus") + "</button>") + "</div>";
   }
   function weeks(all) { // Filmstarts nach Wochen, die laufende ist hervorgehoben
@@ -1365,7 +1399,7 @@
     var l = Store.list(id), key = "l/" + id;
     if (!l) return backButton() + empty(T("Diese Liste gibt es nicht mehr"), T("Sie wurde vielleicht gelöscht."));
     var items = Store.inList(l);
-    return backButton() + head(esc(l.name), amount(items.length, "Titel", "Titel"), (items.length ? listTools(key) : "") + '<button type="button" class="plain" data-do="fill-list" data-id="' + l.id + '" aria-haspopup="dialog">' + icon("plus") + T("Titel aufnehmen") + "</button>")
+    return backButton() + head(esc(l.name), amount(items.length, "Titel", "Titel"), '<button type="button" class="plain" data-do="fill-list" data-id="' + l.id + '" aria-haspopup="dialog">' + icon("plus") + T("Titel aufnehmen") + "</button>")
       + (items.length ? shelf(key, items) : '<p class="quiet">' + T("Hier ist noch nichts.") + " " + T("Du kannst Titel auch auf ihrer Seite über „Liste“ aufnehmen.") + "</p>")
       + "<details><summary>" + T("Liste bearbeiten") + '</summary><form data-form="rename" data-id="' + l.id + '"><label>' + T("Name der Liste") + '<input name="name" type="text" maxlength="60" required value="' + esc(l.name) + '"></label><button class="primary">' + T("Speichern") + '</button></form><button type="button" class="danger" data-do="remove-list" data-id="' + l.id + '">' + icon("trash") + T("Liste löschen") + "</button></details>";
   }
@@ -1390,14 +1424,14 @@
 
   // ---------- Blatt von unten: Filter und Listen ----------
   var sheet = null; // { box, html, back }
-  function openSheet(title, html, cls) {
+  function openSheet(title, html, cls, foot) { // foot: eigener Knopf unten statt „Fertig“
     closeSheet();
     var box = document.createElement("div"), was = document.activeElement;
     box.className = "sheet " + (cls || "");
-    box.innerHTML = '<div class="shade" data-do="close-sheet"></div><div class="panel" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="over"><h2 tabindex="-1">' + esc(title) + '</h2><button type="button" class="round" data-do="close-sheet" aria-label="' + T("Schließen") + '">' + icon("close") + '</button></div><div class="inside"></div><button type="button" class="primary" data-do="close-sheet">' + T("Fertig") + "</button></div>";
+    box.innerHTML = '<div class="shade" data-do="close-sheet"></div><div class="panel" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="over"><h2 tabindex="-1">' + esc(title) + '</h2><button type="button" class="round" data-do="close-sheet" aria-label="' + T("Schließen") + '">' + icon("close") + '</button></div><div class="inside"></div>' + (foot || '<button type="button" class="primary" data-do="close-sheet">' + T("Fertig") + "</button>") + "</div>";
     document.body.appendChild(box);
     document.documentElement.classList.add("sheeted");
-    sheet = { box: box, html: html, back: was && was.getAttribute && was.getAttribute("data-do") };
+    sheet = { box: box, html: html, back: was && was.getAttribute && was.getAttribute("data-do"), from: was };
     drawSheet();
     box.querySelector("h2").focus({ preventScroll: true });
     if (!calmly()) {
@@ -1419,16 +1453,16 @@
   }
   function closeSheet() {
     if (!sheet) return;
-    var back = sheet.back, b;
+    var back = sheet.back, from = sheet.from, b;
     sheet.box.parentNode.removeChild(sheet.box);
     sheet = null;
     document.documentElement.classList.remove("sheeted");
-    b = back && $main.querySelector('[data-do="' + back + '"]');
+    b = back && ($main.contains(from) ? from : $main.querySelector('[data-do="' + back + '"]'));
     if (b) b.focus({ preventScroll: true });
   }
   document.addEventListener("keydown", function (e) {
     if (!sheet) return;
-    var all = sheet.box.querySelectorAll(".panel button, .panel input"), now = document.activeElement;
+    var all = sheet.box.querySelectorAll(".panel button, .panel input, .panel a"), now = document.activeElement;
     if (e.key === "Escape") { e.preventDefault(); return closeSheet(); }
     if (e.key !== "Tab") return;
     if (e.shiftKey && (now === all[0] || !all[0].parentNode.parentNode.contains(now) || now.tagName === "H2")) { e.preventDefault(); all[all.length - 1].focus(); }
@@ -1770,11 +1804,13 @@
   }
   // Schon geladene Bilder ziehen beim Neuzeichnen um. Neu gebaute würden kurz leer erscheinen, das flackert.
   function holdImages() {
-    var old = {};
-    each("img", function (i) { if (i.complete && i.naturalWidth) (old[i.src] = old[i.src] || []).push(i); });
+    var old = {}, were = [];
+    each("img", function (i) { were.push(i); if (i.complete && i.naturalWidth) (old[i.src] = old[i.src] || []).push(i); });
     return function () {
       each("img", function (i) {
-        var o = old[i.src] && old[i.src].shift();
+        var o;
+        if (were.indexOf(i) >= 0) return; // steht noch, wo es war
+        do o = old[i.src] && old[i.src].shift(); while (o && $main.contains(o));
         if (!o) return;
         o.className = i.className;
         o.alt = i.alt;
@@ -1788,6 +1824,29 @@
       });
     };
   }
+  // Die Titelseite ist lang. Nach einem Tipp werden nur die Teile neu gebaut, die sich geändert haben,
+  // sonst flackern Leiste und Bilder. Verglichen wird, was beim letzten Mal gebaut wurde.
+  function drawTitle(id, keep) {
+    var box = document.createElement("template"), html = pageTitle(id), old = $main.querySelector(".one"), next, parts, a = 0, b = 0, n;
+    box.innerHTML = html;
+    next = box.content.firstElementChild;
+    parts = [].map.call(next.children, function (e) { return e.outerHTML; });
+    function still(i, j) { // die nachgeladenen Kästen schreibt die App auch direkt, deshalb zählt dort auch, was gerade dasteht
+      return old.parts[i] === parts[j] && (!/^(episodes|dates|cast|info)$/.test(old.children[i].id) || old.children[i].textContent === next.children[j].textContent);
+    }
+    if (!keep || !old || !old.parts || old.of !== id || old.parts.length !== old.children.length || !next.classList.contains("one")) $main.innerHTML = html;
+    else {
+      n = Math.min(old.parts.length, parts.length);
+      while (a < n && still(a, a)) a++;
+      while (b < n - a && still(old.parts.length - 1 - b, parts.length - 1 - b)) b++;
+      for (n = old.children.length - a - b; n > 0; n--) old.removeChild(old.children[a]);
+      var stop = old.children[a] || null;
+      for (n = parts.length - a - b; n > 0; n--) old.insertBefore(next.children[a], stop);
+      each("[data-change=now], [data-change=done], [data-change=place]", function (e) { e.value = e.defaultValue; });
+    }
+    old = $main.querySelector(".one");
+    if (old) { old.of = id; old.parts = parts; }
+  }
   function draw(keep, to) {
     var hold = holdImages(), moved = keep ? before() : null, rolled = keep ? swipes() : null, p = path(), y = window.pageYOffset, refocus = to === undefined ? focused() : null, refill = keep ? halfDone() : null, part = [p.split("/")[0], p.split("/").slice(1).join("/")];
     if (!keep) { view.order = view.ended = null; }
@@ -1796,7 +1855,7 @@
     if (p === "neu") { $main.innerHTML = pageAdd(); if (view.way !== "hand") search(); }
     else if (p === "alle") $main.innerHTML = pageAll();
     else if (part[0] === "k" && MANY[part[1]]) $main.innerHTML = pageKind(part[1]);
-    else if (part[0] === "t") { $main.innerHTML = pageTitle(part[1]); loadInfo(part[1]); loadSeriesArt(part[1]); loadEpisodes(part[1]); loadManga(part[1]); loadCast(part[1]); }
+    else if (part[0] === "t") { drawTitle(part[1], keep); loadInfo(part[1]); loadSeriesArt(part[1]); loadEpisodes(part[1]); loadManga(part[1]); loadCast(part[1]); }
     else if (part[0] === "p") { $main.innerHTML = pagePerson(part[1]); loadPerson(part[1]); }
     else if (p === "favoriten") $main.innerHTML = pageFavorites();
     else if (p === "personen") { $main.innerHTML = pagePeople(); drawPeople(); }
@@ -1905,6 +1964,7 @@
 
   var actions = {
     filter: function (b, id, v) { openSheet(T("Filter"), function () { return filterSheet(v); }, "filters"); sheet.key = v; },
+    status: function (b, key, v) { view.tab[key] = v; draw(true); },
     "pick-filter": function (b, what, v) {
       if (what === "sort") { pref.sort = v; keepPref(); } else view[what][sheet.key] = v;
       draw(true);
@@ -2045,8 +2105,9 @@
     },
     "person-again": function (b, id) { delete persons[id]; draw(true); },
     "news-again": function () { KINDS.forEach(function (k) { if (relBusy[k] === "error") { relBusy[k] = ""; relFail[k] = 0; } }); draw(true); },
+    peek: function (b, id, src) { peek(src); },
     add: function (b, id, src, scanned) {
-      var h = findHit(src), box = b.closest(".hit, .cell");
+      var h = findHit(src), box = b.closest(".hit, .cell, .panel");
       if (!h || b.disabled) return;
       b.disabled = true;
       Sources.details(h).then(function (full_) {
@@ -2054,6 +2115,7 @@
         if (!o) { b.disabled = false; return full(); }
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
         fly(box && box.querySelector(".cover"), scanned);
+        if (b.closest(".sheet")) closeSheet();
         if (path() === "neu") drawHits(); else draw(true);
         if (scanned) toast(T("{0} steht jetzt auf deiner Watchlist.", o.title), T("Rückgängig"), function () { Store.remove(o.id); draw(true); });
         else toast(T("{0} steht jetzt auf deiner Watchlist.", o.title), T("Öffnen"), function () { open(o.id); });
@@ -2433,6 +2495,7 @@
   document.querySelector(".skip").textContent = T("Zum Inhalt springen");
   $nav.setAttribute("aria-label", T("Bereiche"));
   trail.push(path());
+  if (!demo) moveVolumes();
   draw();
   if (Own) Own.ready.then(function () {
     var ids = Object.keys(Own.all());

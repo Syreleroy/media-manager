@@ -1033,3 +1033,29 @@ input.place[type=number], .rankpick [name=place][type=number] { width: 3.9rem; }
 @media (max-width: 719px) { main.alle > .mob .row { margin: -4px 0 16px; border: 0; padding: 0 14px; border-radius: 12px; background: var(--fill); } main.alle > .mob .row > span { flex: 1; } main.alle > .mob .row .mob .i { margin: 0; } }
 .guide { margin: 0; padding-left: 1.3rem; } .guide li { margin-bottom: 8px; } .guide a { text-decoration: underline; }
 .everywhere { margin: 0 0 18px; max-width: 100%; } .everywhere span { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .grid + .everywhere { margin: 20px 0 26px; } .everywhere .i { margin-right: 9px; }
+
+/* 1.36 */
+/* Safari schneidet unscharfe Bilder nicht an runden Ecken ab. Deshalb rundet der Hintergrund selbst, gleich doppelt. */
+.hero .glow { overflow: hidden; border-radius: inherit; isolation: isolate; -webkit-mask-image: -webkit-radial-gradient(#fff, #000); }
+.stage .glow { -webkit-clip-path: inset(0 round 20px); clip-path: inset(0 round 20px); }
+.stage { box-shadow: 0 16px 34px -10px rgba(20,24,30,.5); }
+html[data-look=dark] .stage { box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 18px 36px -6px #000; }
+.cover.logo.full img { top: 17%; left: 0; width: 100%; height: 41%; object-fit: cover; -webkit-filter: none; filter: none; }
+.cover.tiny.logo.full img { top: 0; left: 0; width: 100%; height: 100%; }
+.look { display: flex; flex: 1; align-items: center; min-width: 0; padding: 0; color: inherit; text-align: left; text-decoration: none; }
+.look > div:nth-child(2) { flex: 1; min-width: 0; margin: 0 12px 0 14px; }
+.look:active { opacity: .7; }
+.tile.look { display: block; width: 100%; font-weight: inherit; }
+.listbar { display: flex; align-items: center; justify-content: space-between; margin-top: 30px; }
+.listbar h2 { margin: 0; }
+.listbar .to { flex-wrap: nowrap; margin: 0; }
+.listbar .to > * { margin-top: 0; }
+.shelf .states { margin-top: 12px; margin-bottom: 18px; }
+.shelf .active { margin-top: -8px; }
+.less { min-height: calc(100vh - 120px); }
+.peek { display: flex; align-items: flex-start; }
+.peek .cover { flex: none; width: 118px; margin-right: 16px; border-radius: 9px; }
+.peek > div:last-child { flex: 1; min-width: 0; }
+.peek p { margin: 0 0 8px; }
+.peeking .panel .over h2 { min-width: 0; margin-right: 12px; }
+@media (max-width: 719px) { .stage .glow { -webkit-clip-path: inset(0 round 18px); clip-path: inset(0 round 18px); } .listbar { margin-top: 22px; } }

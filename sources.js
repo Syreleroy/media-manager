@@ -396,12 +396,14 @@ var Sources = (function () {
     }
     return next();
   }
-  function withSeries(code, out) { // fehlt das Cover und ist es ein Comic oder Manga, das der Reihe nehmen und sie mit anbieten
+  function withSeries(code, out) { // gehört es zu einer Mangareihe, zählt es als Manga, bekommt notfalls deren Cover, und die Reihe steht mit da
     var h = out[0];
-    if (!h || h.cover) return Promise.resolve(out);
+    if (!h) return Promise.resolve(out);
     return record(code).then(function (m) { return m.comic ? series(h.title, h.by || m.by) : null; }).then(function (s) {
       if (!s) return out;
-      h.cover = s.cover;
+      h.cover = h.cover || s.cover;
+      h.kind = "Manga"; // ein Band der Reihe, gezählt werden dort Kapitel und keine Seiten
+      h.total = null;
       s.extra = T("Ganze Reihe");
       out.push(s);
       return out;
@@ -412,7 +414,10 @@ var Sources = (function () {
     function none() { lost++; return []; }
     // Beide Verzeichnisse brechen Anfragen manchmal ab. Bei einer ISBN lohnt sich ein zweiter und dritter Versuch.
     function stubborn(f, left) { return f().catch(function (e) { if (!left || Date.now() - start > 7000) throw e; return wait(500).then(function () { return stubborn(f, left - 1); }); }); }
-    return Promise.all([stubborn(function () { return openLibrary("isbn:" + code, 1, 6000); }, 2).catch(none), stubborn(function () { return national(code, code); }, 1).then(function (l) { return fullTitle(code, l); }).then(function (l) { if (early && l.length) early(l.slice(0, 1)); return isbnCovers(l); }).catch(none)]).then(function (r) {
+    return Promise.all([stubborn(function () { return openLibrary("isbn:" + code, 1, 6000); }, 2).catch(none), stubborn(function () { return national(code, code); }, 1).then(function (l) { return fullTitle(code, l); }).then(function (l) { 
+      if (early && l.length) Promise.race([record(code).catch(function () { return null; }), wait(2000)]).then(function (m) { if (!m || !m.comic) early(l.slice(0, 1)); }); // ob es ein Manga ist, klärt sich gleich noch
+      return isbnCovers(l);
+    }).catch(none)]).then(function (r) {
       if (lost === 2) throw new Error("Bücher nicht erreichbar");
       var open = r[0][0], here = r[1][0], out = open && here ? [Object.assign({}, open, { title: here.title, by: here.by || open.by, total: here.total || open.total, cover: open.cover || here.cover, text: open.text || here.text })] : open ? [open] : here ? [here] : [];
       out.part = lost > 0;
