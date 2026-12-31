@@ -497,3 +497,35 @@ html[data-text=huge] .teaser i { display: none; }
 .license a { justify-content: flex-end; }
 .back ~ h1 { clear: both; }
 .plain > .i:first-child { margin-right: 8px; }
+
+/* Filmcover von TMDB */
+.tmdb a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
+.tmdb img { display: block; width: 120px; height: auto; background: none; }
+.tmdb span { display: block; margin-top: 4px; font-size: .9375rem; color: var(--soft); }
+.guide { margin: 12px 0; padding-left: 22px; }
+.guide li { margin-bottom: 4px; }
+.guide a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; text-decoration: underline; text-underline-offset: 3px; }
+.wrong { color: var(--red); font-weight: 600; }
+.wrong:empty { display: none; }
+
+/* ISBN scannen */
+.scan { margin-top: 10px; }
+.scanner { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 8; display: flex; flex-direction: column; background: #000; color: #fff; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); overflow-y: auto; }
+.scanner :focus-visible { outline-color: #fff; }
+.scanner .over { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 20px; }
+.scanner h2 { margin: 0; color: #fff; }
+.scanner .x { display: flex; align-items: center; justify-content: center; flex: none; width: 48px; height: 48px; color: #fff; }
+.scanner .view { position: relative; flex: 1; min-height: 180px; overflow: hidden; }
+.scanner video { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+.scanner .view i { position: absolute; top: 50%; left: 50%; width: 80%; max-width: 420px; height: 170px; transform: translate(-50%, -50%); border: 3px solid #fff; border-radius: 16px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); }
+.scanner.blind .view { visibility: hidden; }
+.scanner .under { padding: 16px 20px 20px; text-align: center; }
+.scanner .under > * { max-width: 560px; margin-left: auto; margin-right: auto; }
+.scanner .tip { margin-top: 0; min-height: 3em; font-weight: 600; }
+.scanner .under div { display: flex; flex-wrap: wrap; justify-content: center; }
+.scanner .shoot, .scanner .typed { position: relative; max-width: calc(100% - 10px); display: inline-flex; align-items: center; justify-content: center; min-height: 48px; margin: 5px; padding: 0 18px; border-radius: 10px; font-weight: 600; background: #fff; color: #000; overflow: hidden; cursor: pointer; }
+.scanner .typed { background: #33373b; color: #fff; }
+.scanner .shoot .i { margin-right: 9px; }
+.scanner .shoot input { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; font-size: 60px; cursor: pointer; }
+.scanner .shoot:focus-within { box-shadow: 0 0 0 3px #6c9bd2; }
+.scanner .local { margin-bottom: 0; color: #c9cdd1; font-size: .9375rem; }

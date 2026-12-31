@@ -302,10 +302,10 @@ var Sources = (function () {
 
   // Deutsche Nationalbibliothek: kennt alle Bücher, die in Deutschland erscheinen. Angaben CC0, https://www.dnb.de/sru
   // Eine Zeile je Auflage, deshalb hier zu einem Buch je Titel und Autor zusammengefasst.
-  function national(q) {
-    var words = key(q).trim().split(" "), raw = q.replace(/[^0-9A-Za-z\u00C0-\u024F]+/g, " ").trim().split(" ");
+  function national(q, code) { // code: eine ISBN, dann gilt genau dieses Buch
+    var words = code ? [] : key(q).trim().split(" "), raw = q.replace(/[^0-9A-Za-z\u00C0-\u024F]+/g, " ").trim().split(" ");
     if (!raw[0]) return Promise.resolve([]);
-    var ask = raw.map(function (w) { return 'WOE="' + w + '"'; }).join(" and ") + " and mat=books and spr=ger", timer;
+    var ask = code ? "ISBN=" + code : raw.map(function (w) { return 'WOE="' + w + '"'; }).join(" and ") + " and mat=books and spr=ger", timer;
     var load = fetch("https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=60&query=" + encodeURIComponent(ask)).then(function (r) {
       if (!r.ok) throw new Error("Antwort " + r.status);
       return r.text();
@@ -328,7 +328,7 @@ var Sources = (function () {
         }).join(", ").replace(/\s*\[?(Herausgeber|Verfasser|Mitwirkender)\]/g, "");
         var year = (/\d{4}/.exec(all("date")[0] || "") || [""])[0], k = key(title) + "|" + key(by.split(", ")[0]), old = found[k];
         // Hefte, Schulmaterial, Hörbücher und Fanartikel sind keine Bücher zum Eintragen.
-        if (!id || !title || pages < 16 || /(^| )S Schulb/.test(subject) || /hörbuch|kalender 20|notizbuch|lektürehilfe|textanalyse/i.test(full)) return;
+        if (!id || !title || !code && (pages < 16 || /(^| )S Schulb/.test(subject) || /hörbuch|kalender 20|notizbuch|lektürehilfe|textanalyse/i.test(full))) return;
         if (!words.every(function (w) { return (key(full) + key(by)).indexOf(" " + w) >= 0; })) return;
         if (old) {
           old.count++;
@@ -353,7 +353,19 @@ var Sources = (function () {
       return hits;
     }, function () { return hits; });
   }
+  // Gescannte oder getippte ISBN: höchstens ein Buch, mit dem Titel der Ausgabe in der Hand.
+  function byIsbn(code) {
+    var lost = 0;
+    function none() { lost++; return []; }
+    return Promise.all([openLibrary("isbn:" + code, 1, 12000).catch(none), national(code, code).then(isbnCovers).catch(none)]).then(function (r) {
+      if (lost === 2) throw new Error("Bücher nicht erreichbar");
+      var open = r[0][0], here = r[1][0], out = open && here ? [Object.assign({}, open, { title: here.title, by: here.by || open.by, total: here.total || open.total, cover: open.cover || here.cover, text: open.text || here.text })] : open ? [open] : here ? [here] : [];
+      out.part = lost > 0;
+      return out;
+    });
+  }
   function germanBooks(q, early) { // Open Library braucht manchmal über zehn Sekunden, deshalb kommt die Nationalbibliothek schon vorher
+    if (window.Scanner && Scanner.isbn(q)) return byIsbn(Scanner.isbn(q));
     if (LANG !== "de") return openLibrary(q, 15);
     var words = key(q).trim().split(" ");
     function none() { return null; }
