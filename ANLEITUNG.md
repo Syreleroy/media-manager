@@ -16,7 +16,7 @@ Die App liegt bei GitHub Pages: https://syreleroy.github.io/media-manager/. Sie 
 Bei jeder Änderung müssen zwei Dateien mit, sonst bekommt niemand das Update:
 
 - `version.js`: die Nummer bei `"nr"` erhöhen und bei `"neu"` kurz sagen, was neu ist.
-- `sw.js`: die Zahl in `media-manager-25` um eins erhöhen. Neue Dateien zusätzlich bei `FILES` eintragen.
+- `sw.js`: die Zahl in `media-manager-26` um eins erhöhen. Neue Dateien zusätzlich bei `FILES` eintragen.
 
 ## Etwas rückgängig machen
 
@@ -31,7 +31,6 @@ Auf der Projektseite auf die Zahl der „Commits“ tippen, die letzte gute Fass
 | `app.js` | Seiten, Knöpfe und Abläufe |
 | `store.js` | Speichert Titel, Ranglisten und Sicherungen auf dem Gerät |
 | `sources.js` | Suche bei TVmaze, MangaBaka, Wikidata, Open Library, Nationalbibliothek und Podcast-Verzeichnissen |
-| `tmdb.js` | Filmcover von TMDB, nur mit eigenem Schlüssel |
 | `scanner.js`, `strichcode.js` | ISBN-Scanner |
 | `rueckblick.js` | Jahresrückblick |
 | `pictures.js` | Eigene Bilder |
@@ -44,9 +43,8 @@ Auf der Projektseite auf die Zahl der „Commits“ tippen, die letzte gute Fass
 ## Regeln, die gelten sollten
 
 - Niemals Schlüssel, Passwörter oder die eigene Sicherungsdatei in das Projekt bei GitHub legen, es ist öffentlich.
-- Die Seite „Quellen und Lizenzen“ und den Hinweis von TMDB nicht entfernen, das verlangen die Dienste.
-- Die App kostenlos und ohne Werbung lassen. MangaBaka und TMDB erlauben nur nicht-kommerzielle Nutzung.
-- Keine Texte oder Bilder von TMDB an den Übersetzer oder eine KI geben.
+- Die Seite „Quellen und Lizenzen“ nicht entfernen, das verlangen die Dienste.
+- Die App kostenlos und ohne Werbung lassen. MangaBaka erlaubt nur nicht-kommerzielle Nutzung.
 - Einfaches JavaScript ohne `?.` und `??` schreiben, sonst startet die App auf älteren iPads nicht.
 - Neue Texte in `lang.js` in allen Sprachen ergänzen.
 - Nach jeder Änderung auf große Schrift, starken Kontrast und VoiceOver achten.
