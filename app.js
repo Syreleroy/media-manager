@@ -1605,7 +1605,7 @@
     return card("<p>" + (demo ? "Deine Titel sind in deinem Claude-Konto gespeichert. Du siehst sie auf jedem Gerät, auf dem du angemeldet bist. Mit einer Sicherungsdatei hast du zusätzlich eine eigene Kopie."
         : T("Deine {0} Titel liegen nur in dieser App. Wenn du die App löschst, sind sie weg. Mit einer Sicherungsdatei holst du sie zurück oder nimmst sie auf ein anderes Gerät mit.", Store.all().length)) + '</p><p class="quiet">'
       + (last ? T("Letzte Sicherung: {0}", dateText(last)) : T("Noch keine Sicherung")) + '</p><button type="button" class="primary" data-do="backup">' + icon("share") + T("Sicherungsdatei speichern") + "</button>"
-      + '<label class="plain file">' + T("Sicherungsdatei laden") + '<input type="file" id="file" accept=".json,.txt,application/json,text/plain"></label>') + (demo ? "" : card("<h2>" + T("Listen von IMDb, Letterboxd und MyAnimeList") + "</h2><p>" + T("Übernimm deine Bewertungen und Listen, statt alles von Hand einzutragen.") + "</p><h3>IMDb</h3>" + '<ol class="how"><li>' + T("Auf imdb.com anmelden, im Browser und nicht in der IMDb-App.") + "</li><li>" + T("Bei deinen Bewertungen, deiner Watchlist oder einer eigenen Liste oben rechts auf „Export“ tippen.") + "</li><li>" + T("Die fertige Datei auf {0} herunterladen und hier auswählen.", out("https://www.imdb.com/exports/", "imdb.com/exports")) + '</li></ol><h3>Letterboxd</h3><ol class="how"><li>' + T("Im Browser {0} öffnen und anmelden.", out("https://letterboxd.com/settings/data/", "letterboxd.com/settings/data")) + "</li><li>" + T("Auf „Export your data“ tippen und die ZIP-Datei hier auswählen. Entpacken musst du sie nicht.") + "</li></ol><h3>MyAnimeList</h3>" + '<ol class="how"><li>' + T("Im Browser {0} öffnen und anmelden.", out("https://myanimelist.net/panel.php?go=export", "myanimelist.net/panel.php?go=export")) + "</li><li>" + T("„Anime List“ oder „Manga List“ wählen, auf „Export My List“ tippen und die Datei hier auswählen. Beide Dateien gehen auch zusammen.") + '</li></ol><label class="plain file">' + T("Datei auswählen") + '<input type="file" id="lists" multiple accept=".csv,.zip,.xml,.gz,application/gzip,application/x-gzip,text/xml,application/xml,text/csv,text/comma-separated-values,text/plain,application/zip,application/x-zip-compressed"></label><p class="quiet">' + T("Die Datei wird nur auf deinem Gerät gelesen. Für Namen und Bilder gehen Titel und Nummern an Wikidata, TVmaze und MangaBaka.") + "</p>")) + '<div id="copies">' + copiesBox() + "</div>"
+      + '<label class="plain file">' + T("Datei laden") + '<input type="file" id="file" multiple></label><p class="quiet">' + T("Geht mit Sicherungen und mit Listen von IMDb, Letterboxd und MyAnimeList.") + "</p>") + (demo ? "" : card("<h2>" + T("Listen von IMDb, Letterboxd und MyAnimeList") + "</h2><p>" + T("Übernimm deine Bewertungen und Listen, statt alles von Hand einzutragen.") + "</p><h3>IMDb</h3>" + '<ol class="how"><li>' + T("Auf imdb.com anmelden, im Browser und nicht in der IMDb-App.") + "</li><li>" + T("Bei deinen Bewertungen, deiner Watchlist oder einer eigenen Liste oben rechts auf „Export“ tippen.") + "</li><li>" + T("Die fertige Datei auf {0} herunterladen und hier auswählen.", out("https://www.imdb.com/exports/", "imdb.com/exports")) + '</li></ol><h3>Letterboxd</h3><ol class="how"><li>' + T("Im Browser {0} öffnen und anmelden.", out("https://letterboxd.com/settings/data/", "letterboxd.com/settings/data")) + "</li><li>" + T("Auf „Export your data“ tippen und die ZIP-Datei hier auswählen. Entpacken musst du sie nicht.") + "</li></ol><h3>MyAnimeList</h3>" + '<ol class="how"><li>' + T("Im Browser {0} öffnen und anmelden.", out("https://myanimelist.net/panel.php?go=export", "myanimelist.net/panel.php?go=export")) + "</li><li>" + T("„Anime List“ oder „Manga List“ wählen, auf „Export My List“ tippen und die Datei hier auswählen. Beide Dateien gehen auch zusammen.") + '</li></ol><label class="plain file">' + T("Datei auswählen") + '<input type="file" id="lists" multiple></label><p class="quiet">' + T("Die Datei wird nur auf deinem Gerät gelesen. Für Namen und Bilder gehen Titel und Nummern an Wikidata, TVmaze und MangaBaka.") + "</p>")) + '<div id="copies">' + copiesBox() + "</div>"
       + '<details><summary>' + T("Sicherung als Text") + '</summary><p>' + T("Falls Dateien auf deinem Gerät nicht gehen: Kopiere den Text in eine Notiz. Zum Laden fügst du ihn hier wieder ein.") + '</p><p>' + T("Eigene Bilder sind nur in der Sicherungsdatei dabei.") + '</p><form data-form="text"><textarea name="raw" rows="6" aria-label="' + T("Sicherung als Text") + '">'
       + '</textarea><button type="button" class="plain" data-do="fill">' + T("Meine Titel als Text zeigen") + '</button><button class="plain">' + T("Text laden") + '</button></form></details>';
   }
@@ -2285,6 +2285,16 @@
     }).then(function () { filling = false; if (queue.length) setTimeout(fillQueue, 1500); });
   }
 
+  // Beide Knöpfe nehmen alles: Sicherungen genauso wie Listen von anderswo. Was es ist, zeigt der Inhalt.
+  // Kein „accept“ an den Feldern, sonst sind auf dem iPhone Dateien grau, deren Endung es nicht kennt.
+  function takeFiles(t) {
+    Sources.readTexts(t.files).then(function (files) {
+      var lists_ = files.filter(function (f) { return Sources.isList(f.text); }), mine = files.filter(function (f) { return /^\s*\{/.test(f.text); })[0];
+      if (lists_.length && !demo) takeList(Sources.joinLists(lists_));
+      else if (mine || t.id === "file") load(mine ? mine.text : "");
+      else takeList({ known: 0 });
+    }).catch(function () { toast(T("Die Datei ließ sich nicht lesen. Entpacke sie zuerst und nimm dann die Dateien daraus.")); }).then(function () { t.value = ""; }); // dieselbe Datei darf man noch einmal wählen
+  }
   function load(raw) {
     if (!demo && Sources.isList(raw)) return takeList(Sources.joinLists([{ name: "", text: raw }]));
     try {
@@ -2292,7 +2302,7 @@
       loadPictures(JSON.parse(raw));
       draw();
       toast(r.added || r.updated ? T(r.updated ? "{0} Titel übernommen, {1} aktualisiert." : "{0} Titel übernommen.", r.added, r.updated) : T("Diese Titel sind alle schon da."), T("Zum Start"), function () { location.hash = link(""); });
-    } catch (e) { toast(e.message === "Speicher voll" ? T("Der Speicher der App ist voll. Es wurde nichts übernommen.") : T("Das ist keine Sicherung aus dem Media Manager. Es wurde nichts geändert.")); }
+    } catch (e) { toast(e.message === "Speicher voll" ? T("Der Speicher der App ist voll. Es wurde nichts übernommen.") : T("Diese Datei kennt die App nicht. Es gehen Sicherungen aus dem Media Manager und Listen von IMDb, Letterboxd und MyAnimeList.")); }
   }
 
   document.addEventListener("click", function (e) {
@@ -2331,15 +2341,7 @@
     }
     else if (what === "place") putAt(id, Number(t.value));
     else if (what === "done") { Store.update(id, { done: t.value }); }
-    else if (t.id === "lists" && t.files[0]) {
-      Sources.readLists(t.files).then(takeList, function () { toast(T("Die Datei ließ sich nicht lesen. Entpacke sie zuerst und nimm dann die Dateien daraus.")); }).then(function () { t.value = ""; }); // dieselbe Datei darf man noch einmal wählen
-    }
-    else if (t.id === "file" && t.files[0]) {
-      var r = new FileReader();
-      r.onload = function () { load(String(r.result)); };
-      r.onerror = function () { toast(T("Die Datei ließ sich nicht lesen.")); };
-      r.readAsText(t.files[0]);
-    }
+    else if ((t.id === "lists" || t.id === "file") && t.files[0]) takeFiles(t);
   });
   document.addEventListener("focusin", function (e) { // die alte Platzzahl ist gleich markiert, man tippt einfach drüber
     var t = e.target;

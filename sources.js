@@ -720,7 +720,7 @@ var Sources = (function () {
     });
     return out;
   }
-  function readLists(files) {
+  function readTexts(files) {
     return Promise.all([].map.call(files, function (f) {
       return new Response(f).arrayBuffer().then(function (b) {
         var top = new Uint8Array(b, 0, Math.min(2, b.byteLength));
@@ -730,7 +730,7 @@ var Sources = (function () {
         }
         return top[0] === 80 && top[1] === 75 ? unzip(b) : [{ name: f.name, text: new TextDecoder().decode(b) }];
       });
-    })).then(function (r) { return joinLists([].concat.apply([], r)); });
+    })).then(function (r) { return [].concat.apply([], r); });
   }
   function nameBoxd(all) { // über Name und Jahr, bei gleichem Namen zählt der bekanntere Film
     var by = {}, parts = [], names;
@@ -1199,5 +1199,5 @@ var Sources = (function () {
     });
   }
 
-  return { malManga: malManga, isList: isList, joinLists: joinLists, readLists: readLists, nameLists: nameLists, series: series, games: games, newMangas: newMangas, newBooks: newBooks, newPodcasts: newPodcasts, search: search, near: near, alike: alike, details: details, info: info, cast: cast, episodes: episodes, manga: manga, animes: animes, people: people, anyone: anyone, works: worksOf, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
+  return { malManga: malManga, isList: isList, joinLists: joinLists, readTexts: readTexts, nameLists: nameLists, series: series, games: games, newMangas: newMangas, newBooks: newBooks, newPodcasts: newPodcasts, search: search, near: near, alike: alike, details: details, info: info, cast: cast, episodes: episodes, manga: manga, animes: animes, people: people, anyone: anyone, works: worksOf, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
 })();

@@ -32,8 +32,8 @@ Mit `true` wird sie genauso wieder privat. Auf einem neuen Gerät erst den Code 
 - **Von selbst:** Die App legt jeden Tag, an dem du sie öffnest, eine Kopie an und behält die letzten sieben. Du findest sie unter „Profil“, „Sicherung“.
 - **Mit einem Knopf:** „Profil“, dann „Jetzt sichern“. Lege die Datei in iCloud Drive, Google Drive oder schick sie dir selbst per Mail. Die App erinnert dich jede Woche daran, wenn sich etwas geändert hat.
 - **Wichtig:** Lösche die App nicht vom Home-Bildschirm. Dann sind Titel und automatische Kopien weg, nur die Datei hilft noch.
-- **Listen von IMDb, Letterboxd oder MyAnimeList:** „Profil“, „Sicherung“, „Datei auswählen“. Bei IMDb ist es die CSV-Datei, bei Letterboxd die ZIP-Datei, bei MyAnimeList die Dateien mit der Endung .xml.gz.
-- **Neues Handy:** App installieren, „Profil“, „Sicherung“, „Sicherungsdatei laden“.
+- **Listen von IMDb, Letterboxd oder MyAnimeList:** „Profil“, „Sicherung“, „Datei laden“. Bei IMDb ist es die CSV-Datei, bei Letterboxd die ZIP-Datei, bei MyAnimeList die Dateien mit der Endung .xml.gz.
+- **Neues Handy:** App installieren, „Profil“, „Sicherung“, „Datei laden“.
 
 ## Etwas ändern, ohne Programme zu installieren
 
