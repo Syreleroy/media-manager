@@ -282,8 +282,13 @@
   }
   function genresOf(items) { var names = {}; items.forEach(function (i) { i.genres.forEach(function (g) { names[g] = 1; }); }); return Object.keys(names).sort(function (a, b) { return T(a) < T(b) ? -1 : 1; }); }
   function sortKey() { return SORTS[pref.sort] ? pref.sort : "new"; }
+  var PART = 120, shown = {};
+  if (window.IntersectionObserver && window.MutationObserver) (function () { // beim Scrollen geht es von selbst weiter
+    var eye = new IntersectionObserver(function (l) { l.forEach(function (e) { if (e.isIntersecting && $main.contains(e.target)) { eye.unobserve(e.target); actions["more-titles"](e.target, e.target.getAttribute("data-id")); } }); }, { rootMargin: "900px" });
+    new MutationObserver(function () { eye.disconnect(); each("[data-do=more-titles]", function (b) { eye.observe(b); }); }).observe($main, { childList: true, subtree: true });
+  })();
   function shelf(key, items) {
-    var tab = view.tab[key] || "", genre = view.genre[key] || "", sort = sortKey();
+    var tab = view.tab[key] || "", genre = view.genre[key] || "", sort = sortKey(), most = shown[key] || PART; // große Sammlungen kommen in Teilen, sonst dauert jeder Tipp
     if (genre && genresOf(items).indexOf(genre) < 0) genre = view.genre[key] = "";
     var show = items.filter(function (i) { return (!tab || i.state === tab) && (!genre || i.genres.indexOf(genre) >= 0); }).sort(SORTS[sort][1]);
     function off(what, text, lang) { return '<button type="button" class="chip off"' + (lang || "") + ' data-do="unfilter" data-id="' + esc(key) + '" data-v="' + what + '" aria-label="' + esc(T("{0} abwählen", text)) + '">' + esc(text) + icon("close") + "</button>"; }
@@ -291,7 +296,7 @@
     function by(v, text, n) { return '<button type="button" class="chip"' + (v ? EN : "") + ' aria-pressed="' + (tab === v) + '" data-do="status" data-id="' + esc(key) + '" data-v="' + v + '">' + text + " <small>" + n + "</small></button>"; }
     return '<div class="shelf' + (tab || genre ? " less" : "") + '"><div class="listbar"><h2>' + T("Alle Titel") + '</h2><div class="to">' + listTools(key) + '</div></div><div class="chips swipe states" data-swipe="states" role="group" aria-label="' + T("Status") + '">' + by("", T("Alle"), items.length) + states.map(function (x) { return by(x[0], T(x[0]), x[1]); }).join("") + "</div>"
       + (genre || sort !== "new" ? '<div class="chips active">' + (genre ? off("genre", T(genre)) : "") + (sort !== "new" ? off("sort", T(SORTS[sort][0])) : "") + "</div>" : "")
-      + (show.length ? pref.rows ? '<div class="rows">' + show.map(line).join("") + "</div>" : '<div class="grid">' + show.map(cell).join("") + "</div>" : '<p class="quiet">' + T("Hier ist noch nichts.") + '</p>') + "</div>";
+      + (show.length ? (pref.rows ? '<div class="rows">' + show.slice(0, most).map(line).join("") + "</div>" : '<div class="grid">' + show.slice(0, most).map(cell).join("") + "</div>") + (show.length > most ? '<button type="button" class="more all" data-do="more-titles" data-id="' + esc(key) + '">' + T("Weitere Titel zeigen") + icon("down") + "</button>" : "") : '<p class="quiet">' + T("Hier ist noch nichts.") + '</p>') + "</div>";
   }
   function cell(o) { // Kachel mit Haken für alles, was gerade läuft
     var fast = o.state === "In-progress" && !through(o) && DID[o.kind];
@@ -1970,6 +1975,7 @@
     "lines-state": function (b, id, v) { lines.state = v; drawSheet(); linesReady(); },
     "take-lines": function () { saveLines(); },
     "take-list": function () { takeAll(); },
+    "more-titles": function (b, key) { shown[key] = (shown[key] || PART) + PART * 2; draw(true); },
     status: function (b, key, v) { view.tab[key] = v; draw(true); },
     "pick-filter": function (b, what, v) {
       if (what === "sort") { pref.sort = v; keepPref(); } else view[what][sheet.key] = v;
@@ -2232,11 +2238,18 @@
       say(amount(mine.fresh.length, "neuer Titel", "neue Titel"));
     });
   }
+  var byName = null;
   function known_(h) { // steht schon in der App, vielleicht mit einer anderen Kennung
     if (Store.bySrc(h.src) || Store.bySrc(h.wiki)) return true;
-    var names = [h.title, h.other].filter(Boolean).map(function (n) { return nameWords(n).join(" "); }).filter(Boolean), shows_ = /^(Serie|Anime)$/;
-    return Store.all().some(function (o) {
-      return (o.kind === h.kind || shows_.test(o.kind) && shows_.test(h.kind)) && names.indexOf(nameWords(o.title).join(" ")) >= 0 && (!o.year || !h.year || Math.abs(parseInt(o.year, 10) - h.year) < 2);
+    function sort_(k) { return k === "Anime" ? "Serie" : k; }
+    if (!byName) { // nur einmal je Durchgang aufbauen, sonst dauert es bei vielen Titeln lange
+      byName = {};
+      Store.all().forEach(function (o) { var k = sort_(o.kind) + "|" + nameWords(o.title).join(" "); (byName[k] = byName[k] || []).push(o); });
+      setTimeout(function () { byName = null; }, 0);
+    }
+    return [h.title, h.other].some(function (n) {
+      n = n ? nameWords(n).join(" ") : "";
+      return n && (byName[sort_(h.kind) + "|" + n] || []).some(function (o) { return !o.year || !h.year || Math.abs(parseInt(o.year, 10) - h.year) < 2; });
     });
   }
   function takingSheet() {
@@ -2720,6 +2733,7 @@
   setTimeout(fillLogos, 3000);
   setTimeout(fillSeriesArt, 4000);
   setTimeout(fillQueue, 5000);
+  window.addEventListener("online", function () { setTimeout(fillQueue, 2000); }); // ohne Netz bleibt die Reihe stehen
   dailyCopy();
   setTimeout(loadOwnNews, 2000);
   setInterval(loadOwnNews, 3600000); // jeder Titel wird höchstens alle sechs Stunden gefragt

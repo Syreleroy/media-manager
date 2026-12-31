@@ -1077,3 +1077,6 @@ html[data-look=dark] .stage { box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 18p
 .lines span { display: block; }
 .lines select { display: block; width: 100%; margin-top: 6px; text-overflow: ellipsis; }
 .cover.none { background: var(--fill); }
+
+/* 1.40 */
+#toast { z-index: 8; } /* auch über offenen Fenstern sichtbar */

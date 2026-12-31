@@ -14,6 +14,7 @@ var LANG_WISH = "", LANG = (function () {
 document.documentElement.lang = LANG;
 // Reihenfolge: Englisch, Französisch, Spanisch, Italienisch, Türkisch
 var TEXTS = {
+  "Weitere Titel zeigen": ["Show more titles", "Afficher plus de titres", "Mostrar más títulos", "Mostra altri titoli", "Daha fazla başlık göster"],
   "{0} von der Watchlist nehmen": ["Take {0} off the watchlist", "Retirer {0} des titres à découvrir", "Quitar {0} de pendientes", "Togli {0} da quelli da vedere", "{0} başlığını istek listesinden çıkar"],
   "{0} steht nicht mehr auf deiner Watchlist.": ["{0} is no longer on your watchlist.", "{0} n’est plus dans vos titres à découvrir.", "{0} ya no está en tus pendientes.", "{0} non è più tra quelli da vedere.", "{0} artık istek listende değil."],
   "Geht mit Sicherungen, mit Listen von IMDb, Letterboxd und MyAnimeList und mit einer Textdatei, ein Titel pro Zeile.": ["Works with backups, lists from IMDb, Letterboxd and MyAnimeList, and a text file with one title per line.", "Fonctionne avec les sauvegardes, les listes d’IMDb, Letterboxd et MyAnimeList, et un fichier texte avec un titre par ligne.", "Funciona con copias de seguridad, listas de IMDb, Letterboxd y MyAnimeList, y un archivo de texto con un título por línea.", "Funziona con i backup, le liste da IMDb, Letterboxd e MyAnimeList e un file di testo con un titolo per riga.", "Yedeklerle, IMDb, Letterboxd ve MyAnimeList listeleriyle ve her satırda bir başlık olan metin dosyasıyla çalışır."],
