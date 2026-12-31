@@ -188,7 +188,7 @@ var Store = (function () {
   }
 
   function backupText(pictures) {
-    return JSON.stringify(Object.assign({ app: "media-manager", version: 1, saved: today(), items: items, people: people }, pictures ? { pictures: pictures } : {}), null, 1);
+    return JSON.stringify(Object.assign({ app: "media-manager", version: 1, saved: today(), items: items, people: people }, window.Profil ? { profile: Profil.get() } : {}, pictures ? { pictures: pictures } : {}), null, 1);
   }
   function markBackup() { meta.backup = today(); save(); }
   // Ergänzt neue Titel. Gibt es einen Titel schon, bleibt die zuletzt geänderte Fassung.
@@ -205,6 +205,7 @@ var Store = (function () {
     (Array.isArray(d.people) ? d.people : []).map(cleanPerson).filter(Boolean).forEach(function (p) { if (!person(p.id)) people.push(p); });
     tidyRanks();
     if (!save()) { items = JSON.parse(before); people = known; throw new Error("Speicher voll"); }
+    if (window.Profil) Profil.take(d.profile);
     return result;
   }
 

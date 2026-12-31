@@ -128,11 +128,19 @@ var Rueckblick = (function () {
     if (calm || !way) return;
     // Ruhig: der Inhalt kommt kurz nacheinander herein, Balken wachsen, Zahlen zählen hoch.
     [].forEach.call(page.querySelectorAll(".card > *:not(.glow)"), function (e, n) {
-      e.animate([{ opacity: 0, transform: "translateY(" + (way === "stay" ? 0 : 14) + "px)" }, { opacity: 1, transform: "none" }], { duration: 420, delay: n * 110, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
+      e.animate([{ opacity: 0, transform: "translateY(" + (way === "stay" ? 0 : 14) + "px)" }, { opacity: 1, transform: "none" }], { duration: 300, delay: n * 60, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
+    });
+    // Die Cover liegen erst aufeinander und fächern dann auf.
+    [].forEach.call(page.querySelectorAll(".fan, .strip"), function (group) {
+      var first = group.firstElementChild && group.firstElementChild.getBoundingClientRect();
+      [].forEach.call(group.children, function (e, n) {
+        var b = e.getBoundingClientRect(), rest = getComputedStyle(e).transform;
+        e.animate([{ transform: "translate(" + (first.left - b.left) + "px," + (first.top - b.top) + "px) rotate(0deg)" }, { transform: rest === "none" ? "translate(0,0) rotate(0deg)" : rest }], { duration: 420, delay: 100 + n * 20, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
+      });
     });
     [].forEach.call(page.querySelectorAll(".sbars u, .months i"), function (e, n) {
       var up = e.nodeName === "I";
-      e.animate([{ transform: up ? "scaleY(0)" : "scaleX(0)" }, { transform: "none" }], { duration: 600, delay: 180 + n * 45, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
+      e.animate([{ transform: up ? "scaleY(0)" : "scaleX(0)" }, { transform: "none" }], { duration: 400, delay: 80 + n * 12, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
     });
     var num = page.querySelector("[data-count]");
     if (num) roll(num, Number(num.getAttribute("data-count")));
@@ -140,7 +148,7 @@ var Rueckblick = (function () {
   function roll(e, to) {
     var from = Date.now();
     (function tick() {
-      var t = Math.min(1, (Date.now() - from) / 900);
+      var t = Math.min(1, (Date.now() - from) / 600);
       if (!e.parentNode || !box) return;
       e.textContent = number(Math.round(to * (1 - Math.pow(1 - t, 3))));
       if (t < 1) requestAnimationFrame(tick);
@@ -178,6 +186,7 @@ var Rueckblick = (function () {
     if (shown) return;
     use = tools; year = y; facts = count(all, y); guess = {}; at = 0; shown = true; opener = true;
     cards = make();
+    pictures();
     box = document.createElement("div");
     box.className = "story-year";
     box.setAttribute("role", "dialog");
@@ -211,9 +220,45 @@ var Rueckblick = (function () {
   }
 
   // ---------- Bild zum Teilen ----------
-  // Nur Schrift, ohne Cover: fremde Bilder darf der Browser nicht in ein eigenes Bild übernehmen.
+  // Drei Cover, das Jahr und die wichtigsten Zahlen. Fremde Bilder gehen nur, wenn der Dienst es erlaubt, sonst malt die App ihr Ersatzcover.
+  var pics = {};
+  function chosen() { return facts.best.concat(facts.done.slice().reverse()).filter(function (i, k, all) { return all.indexOf(i) === k; }).slice(0, 3); }
+  function pictures() { // schon beim Öffnen laden, denn Teilen klappt nur gleich nach dem Tipp
+    chosen().forEach(function (o) {
+      var own = window.Pictures ? Pictures.get(o.id) : "", img;
+      if (!own && window.Coverquellen) o = Object.assign({}, o, { cover: Coverquellen.cover(o, pictures) || o.cover });
+      if (pics[o.id] || !own && !o.cover) return;
+      img = pics[o.id] = new Image();
+      if (!own) { img.crossOrigin = "anonymous"; img.referrerPolicy = o.cover.indexOf("mangabaka") > 0 ? "strict-origin-when-cross-origin" : "no-referrer"; }
+      img.onerror = function () { delete pics[o.id]; };
+      img.src = own || o.cover;
+    });
+  }
+  function paintCover(g, o, x, y, w, turn) {
+    var h = w * 1.5, img = pics[o.id], kind = document.createElement("i"), c, words = o.title.split(/\s+/), lines = [""], top;
+    g.save();
+    g.translate(x + w / 2, y + h / 2); g.rotate(turn * Math.PI / 180); g.translate(-w / 2, -h / 2);
+    g.shadowColor = "rgba(0,0,0,.45)"; g.shadowBlur = 40; g.shadowOffsetY = 14;
+    kind.className = "k-" + o.kind; box.appendChild(kind);
+    c = getComputedStyle(kind).getPropertyValue("--k").trim() || "#444";
+    box.removeChild(kind);
+    g.fillStyle = c; g.fillRect(0, 0, w, h);
+    g.shadowColor = "transparent";
+    g.beginPath(); g.rect(0, 0, w, h); g.clip();
+    if (img && img.complete && img.naturalWidth) {
+      var k = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+      g.drawImage(img, (w - img.naturalWidth * k) / 2, (h - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k);
+    } else {
+      top = g.createLinearGradient(0, 0, 0, h); top.addColorStop(0, "rgba(0,0,0,0)"); top.addColorStop(1, "rgba(0,0,0,.6)");
+      g.fillStyle = top; g.fillRect(0, 0, w, h);
+      g.fillStyle = "#fff"; g.font = "800 " + w * .13 + "px Inter, -apple-system, sans-serif";
+      words.forEach(function (word) { var l = lines[lines.length - 1]; if (l && g.measureText(l + " " + word).width > w * .84) lines.push(word); else lines[lines.length - 1] = l ? l + " " + word : word; });
+      lines.slice(0, 5).forEach(function (l, n, all) { g.fillText(l, w * .08, h - w * .1 - (all.length - 1 - n) * w * .145, w * .86); });
+    }
+    g.restore();
+  }
   function paint() {
-    var c = document.createElement("canvas"), g = c.getContext("2d"), y = 700, W = 1080, H = 1920;
+    var c = document.createElement("canvas"), g = c.getContext("2d"), y = 1130, W = 1080, H = 1920, three = chosen();
     c.width = W; c.height = H;
     g.fillStyle = LOOK.red[0]; g.fillRect(0, 0, W, H);
     function put(text, x, top, size, weight, color) {
@@ -221,14 +266,17 @@ var Rueckblick = (function () {
       while (g.measureText(text).width > W - x - 90 && text.length > 2) text = text.replace(/.…?$/, "").replace(/\s+$/, "") + "…";
       g.fillText(text, x, top);
     }
-    put(T("Mein Jahr"), 90, 230, 64, 600, "#fff");
-    put(year, 78, 520, 330, 800, LOOK.red[1]);
+    put(T("Mein Jahr"), 90, 150, 56, 600, "#fff");
+    put(year, 82, 385, 270, 800, LOOK.red[1]);
+    if (three.length > 1) paintCover(g, three[1], 120, 520, 290, -8);
+    if (three.length > 2) paintCover(g, three[2], 670, 520, 290, 8);
+    if (three.length) paintCover(g, three[0], 370, 470, 340, 0);
     ends().forEach(function (e) {
-      put(e[0], 90, y, 42, 500, "#fff");
-      put(e[1], 90, y + 92, 84, 800, LOOK.red[1]);
-      y += 214;
+      put(e[0], 90, y, 36, 500, "#fff");
+      put(e[1], 90, y + 68, 64, 800, LOOK.red[1]);
+      y += 146;
     });
-    put("Media Manager", 90, H - 90, 40, 600, "#fff");
+    put("Media Manager", 90, H - 50, 34, 600, "#fff");
     return c;
   }
   function share(b) {
