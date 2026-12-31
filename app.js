@@ -902,10 +902,12 @@
       if (to) to.animate([{ transform: "none" }, { transform: "scale(1.3)", offset: .4 }, { transform: "none" }], { duration: 240, easing: "ease-out" });
     };
   }
+  // Der Haken nimmt einen Titel wieder von der Watchlist. Angefangenes und Beendetes lässt sich so nicht aus Versehen löschen.
+  function offButton(o) { return '<button type="button" class="round on" aria-label="' + esc(T("{0} von der Watchlist nehmen", o.title)) + '" data-do="unlist" data-id="' + o.id + '">' + icon("check") + "</button>"; }
   function hit(h) {
     var have = saved(h);
     return '<div class="hit">' + (have ? '<a class="look" href="' + link("t/" + have.id) + '">' : '<button type="button" class="look" data-do="peek" data-v="' + esc(h.src) + '" aria-haspopup="dialog">') + cover(h, "tiny") + "<div><strong>" + esc(h.title) + "</strong><span>" + info(h) + (size(h) ? "<br>" + size(h) : "") + (h.by ? "<br>" + esc(h.by) : "") + (h.extra ? "<br>" + esc(h.extra) : "") + "</span></div>" + (have ? "</a>" : "</button>")
-      + (have ? '<a class="round on" aria-label="' + esc(T("{0} ist gespeichert, öffnen", h.title)) + '" href="' + link("t/" + have.id) + '">' + icon("check") + "</a>"
+      + (have && have.state === "Watchlist" ? offButton(have) : have ? '<a class="round on" aria-label="' + esc(T("{0} ist gespeichert, öffnen", h.title)) + '" href="' + link("t/" + have.id) + '">' + icon("check") + "</a>"
         : '<button type="button" class="round" aria-label="' + esc(T("{0} hinzufügen", h.title)) + '" data-do="add" data-v="' + esc(h.src) + '">' + icon("plus") + "</button>") + "</div>";
   }
   // Vor dem Hinzufügen ansehen, ob es der richtige Titel ist. Gespeichert wird dabei nichts.
@@ -1226,7 +1228,7 @@
   function releaseCell(h) {
     var have = saved(h), open_ = have ? '<a class="tile" href="' + link("t/" + have.id) + '">' : '<button type="button" class="tile look" data-do="peek" data-v="' + esc(h.src) + '" aria-haspopup="dialog">';
     return '<div class="cell">' + open_ + '<div class="art">' + cover(h) + "</div><strong>" + esc(h.title) + "</strong><span>" + esc(releaseText(h)) + "</span>" + (have ? "</a>" : "</button>")
-      + (have ? '<span class="round on" aria-label="' + T("Gespeichert") + '" role="img">' + icon("check") + "</span>" : '<button type="button" class="round" aria-label="' + esc(T("{0} hinzufügen", h.title)) + '" data-do="add" data-v="' + esc(h.src) + '">' + icon("plus") + "</button>") + "</div>";
+      + (have && have.state === "Watchlist" ? offButton(have) : have ? '<span class="round on" aria-label="' + T("Gespeichert") + '" role="img">' + icon("check") + "</span>" : '<button type="button" class="round" aria-label="' + esc(T("{0} hinzufügen", h.title)) + '" data-do="add" data-v="' + esc(h.src) + '">' + icon("plus") + "</button>") + "</div>";
   }
   function weeks(all) { // Filmstarts nach Wochen, die laufende ist hervorgehoben
     var out_ = [], now = weekOf(shift(0)), soon = weekOf(shift(7)), last = weekOf(shift(-7));
@@ -2110,6 +2112,16 @@
     "person-again": function (b, id) { delete persons[id]; draw(true); },
     "news-again": function () { KINDS.forEach(function (k) { if (relBusy[k] === "error") { relBusy[k] = ""; relFail[k] = 0; } }); draw(true); },
     peek: function (b, id, src) { peek(src); },
+    unlist: function (b, id) {
+      var o = Store.get(id), box = b.closest(".hit, .cell"), n = [].indexOf.call($main.querySelectorAll(".hit, .cell"), box), next;
+      function show() { if (path() === "neu") drawHits(); else draw(true); }
+      if (!o || o.state !== "Watchlist") return show();
+      Store.remove(id);
+      show();
+      next = $main.querySelectorAll(".hit, .cell")[n];
+      if (next && next.querySelector("button.round")) next.querySelector("button.round").focus({ preventScroll: true });
+      toast(T("{0} steht nicht mehr auf deiner Watchlist.", o.title), T("Rückgängig"), function () { if (!Store.get(id)) Store.restore(o); show(); });
+    },
     add: function (b, id, src, scanned) {
       var h = findHit(src), box = b.closest(".hit, .cell, .panel");
       if (!h || b.disabled) return;
