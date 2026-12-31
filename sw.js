@@ -1,5 +1,5 @@
 // Hält die App auf dem Gerät bereit, damit sie sofort und auch ohne Internet startet. Bei jeder neuen Version CACHE hochzählen!
-var CACHE = "media-manager-35";
+var CACHE = "media-manager-36";
 var FILES = ["./", "index.html", "app.css", "aussehen.js", "lang.js", "version.js", "icons.js", "beliebt.js", "personen.js", "katalog.js", "uebersetzer.js", "uebersetzer/arbeiter.js", "uebersetzer/bergamot.js", "namen.js", "sources.js", "store.js", "kopien.js", "pictures.js", "profil.js", "tmdb.js", "scanner.js", "strichcode.js", "rueckblick.js", "zugang.js", "app.js", "manifest.webmanifest",
   "icon-180.png", "icon-192.png", "icon-512.png", "fonts/inter-latin-wght-normal.woff2", "fonts/inter-latin-ext-wght-normal.woff2"];
 
