@@ -1,6 +1,6 @@
 // Hält die App auf dem Gerät bereit, damit sie sofort und auch ohne Internet startet. Bei jeder neuen Version CACHE hochzählen!
 var CACHE = "media-manager-29";
-var FILES = ["./", "index.html", "app.css", "aussehen.js", "lang.js", "version.js", "icons.js", "beliebt.js", "personen.js", "katalog.js", "uebersetzer.js", "uebersetzer/arbeiter.js", "uebersetzer/bergamot.js", "namen.js", "sources.js", "store.js", "kopien.js", "pictures.js", "profil.js", "scanner.js", "strichcode.js", "rueckblick.js", "app.js", "manifest.webmanifest",
+var FILES = ["./", "index.html", "app.css", "aussehen.js", "lang.js", "version.js", "icons.js", "beliebt.js", "personen.js", "katalog.js", "uebersetzer.js", "uebersetzer/arbeiter.js", "uebersetzer/bergamot.js", "namen.js", "sources.js", "store.js", "kopien.js", "pictures.js", "profil.js", "scanner.js", "strichcode.js", "rueckblick.js", "zugang.js", "app.js", "manifest.webmanifest",
   "icon-180.png", "icon-192.png", "icon-512.png", "fonts/inter-latin-wght-normal.woff2", "fonts/inter-latin-ext-wght-normal.woff2"];
 
 // Einmal gesehene Cover bleiben auf dem Gerät, dann sind sie auch ohne Internet da. app.js räumt auf.
