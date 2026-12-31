@@ -25,6 +25,8 @@ var Sources = (function () {
       return list(v).some(function (x) { return r.test(x); });
     }).map(function (g) { return g[1]; });
   }
+  function whole(v) { return Math.floor(Number(v)) || 0; } // Zahlen und Tage fremder Dienste nie ungeprüft weitergeben
+  function plainDay(v) { return /^\d{4}-\d\d-\d\d$/.test(v) ? v : ""; }
   function plain(s) {
     var doc = new DOMParser().parseFromString(String(s || ""), "text/html");
     return (doc.body.textContent || "").replace(/\s+/g, " ").trim().slice(0, 1500);
@@ -64,7 +66,7 @@ var Sources = (function () {
   }
   function regular(episodes) { // ohne Specials, die zählen auch beim Fortschritt nicht mit
     return list(episodes).filter(function (e) { return e.type === "regular"; }).map(function (e) {
-      return { season: e.season, number: e.number, title: e.name || "", date: e.airdate || "", minutes: e.runtime || null, text: plain(e.summary), image: (e.image && e.image.medium) || "" };
+      return { season: whole(e.season), number: whole(e.number), title: String(e.name || ""), date: plainDay(e.airdate), minutes: whole(e.runtime) || null, text: plain(e.summary), image: (e.image && e.image.medium) || "" };
     });
   }
   function seasonCount(all) {
@@ -394,11 +396,12 @@ var Sources = (function () {
     });
   }
   // fyyd.de, ein offenes Verzeichnis für Podcasts. Das Bild kommt aus dem Feed des Podcasts, so wie in jeder Podcast-App.
+  function fromFyyd(p) {
+    return { src: "fy:" + p.id, kind: "Podcast", title: plain(p.title), year: "", cover: /^https:/.test(p.imgURL || "") ? p.imgURL : "", link: p.url_fyyd || "https://fyyd.de", by: plain(p.author), text: brief(plain(p.description || p.subtitle)), de: /^de/i.test(p.language || "") };
+  }
   function fyyd(q, field) {
     return getJson("https://api.fyyd.de/0.2/search/podcast?count=30&" + (field || "title") + "=" + encodeURIComponent(q)).then(function (d) {
-      return list(d.data).filter(function (p) { return p.title; }).map(function (p) {
-        return { src: "fy:" + p.id, kind: "Podcast", title: plain(p.title), year: "", cover: /^https:/.test(p.imgURL || "") ? p.imgURL : "", link: p.url_fyyd || "https://fyyd.de", by: plain(p.author), text: brief(plain(p.description || p.subtitle)), de: /^de/i.test(p.language || "") };
-      });
+      return list(d.data).filter(function (p) { return p.title; }).map(fromFyyd);
     });
   }
   function fyydAll(q) { // "title" sucht nur im Namen, "term" auch bei den Leuten, die ihn machen
@@ -777,7 +780,7 @@ var Sources = (function () {
       });
     });
   }
-  function day(s) { return String(s || "").slice(0, 10); }
+  function day(s) { return plainDay(String(s || "").slice(0, 10)); }
   function covers(name, born) { // Cover der Serien kommen von TVmaze, wenn Name und Geburtstag passen
     return getJson("https://api.tvmaze.com/search/people?q=" + encodeURIComponent(name)).then(function (d) {
       var fit = list(d).filter(function (r) { return r.person.name.toLowerCase() === name.toLowerCase() && born && r.person.birthday === born; })[0];
@@ -814,7 +817,7 @@ var Sources = (function () {
     return known.then(function (n) { return getJson("https://api.tvmaze.com/shows/" + n + "?embed[]=nextepisode&embed[]=previousepisode"); }).then(function (d) {
       var e = d._embedded || {};
       return { show: d.id, run: fromShow(d).run, list: [e.previousepisode, e.nextepisode].filter(Boolean).map(function (x) {
-        return { season: x.season, number: x.number, title: x.name || "", date: x.airdate };
+        return { season: whole(x.season), number: whole(x.number), title: String(x.name || ""), date: plainDay(x.airdate) };
       }) };
     });
   }
@@ -855,7 +858,7 @@ var Sources = (function () {
           var s = e.show || (e._embedded && e._embedded.show);
           if (!s || seen[s.id] || !/^(Scripted|Animation)$/.test(s.type) || !/^(English|German|Japanese|Korean)$/.test(s.language)) return;
           seen[s.id] = 1;
-          all.push({ hit: fromShow(s), weight: s.weight || 0, season: e.season, number: e.number, title: e.name || "" });
+          all.push({ hit: fromShow(s), weight: s.weight || 0, season: whole(e.season), number: whole(e.number), title: String(e.name || "") });
         });
       });
       all.sort(function (a, b) { return b.weight - a.weight; });
@@ -881,17 +884,21 @@ var Sources = (function () {
       return list(d.data).filter(function (m) { return /^(manga|manhwa|manhua|oel)$/.test(m.type) && !/^(pornographic|erotica)$/.test(m.content_rating); }).map(function (m) { return Object.assign(fromManga(m), { date: published(m, "start") }); });
     });
   }
-  // Bestenlisten von Apple für Deutschland. Apple erlaubt Bild und Titel nur mit einem Link zum eigenen Laden, deshalb zeigt jeder Eintrag dorthin.
-  function charts(kind) {
-    return getJson("https://itunes.apple.com/de/rss/" + (kind === "Buch" ? "topebooks" : "toppodcasts") + "/limit=100/json").then(function (d) {
-      return list(d.feed && d.feed.entry).map(function (e) {
-        function at(n) { return e[n] && e[n].label || ""; }
-        var url = list(e.link)[0], big = list(e["im:image"]).slice(-1)[0], date = day(at("im:releaseDate"));
-        return { src: "apple:" + (e.id && e.id.attributes && e.id.attributes["im:id"]), kind: kind, title: at("im:name"), by: at("im:artist"), year: kind === "Buch" ? date.slice(0, 4) : "", date: date,
-          cover: big ? big.label.replace(/\/\d+x\d+bb\.(png|jpg)$/, kind === "Buch" ? "/400x600bb.jpg" : "/400x400bb.jpg") : "", link: url && url.attributes ? url.attributes.href : "", genres: [], text: plain(at("summary")) };
-      }).filter(function (h) { return h.title && !/undefined/.test(h.src); });
+  function newBooks(from, to) { // Bücher mit eigenem Artikel in irgendeiner Wikipedia, sonst käme zu viel Unbekanntes
+    return ask('SELECT ?w ?wLabel ?wDescription ?links ?date (SAMPLE(?n) AS ?by) WHERE { { SELECT ?w ?links (MIN(?x) AS ?date) WHERE { ?w wdt:P577 ?x. hint:Prior hint:rangeSafe true. FILTER(?x >= "' + from + 'T00:00:00Z"^^xsd:dateTime && ?x <= "' + to + 'T00:00:00Z"^^xsd:dateTime) '
+      + "?w wdt:P31 ?t; wikibase:sitelinks ?links. FILTER(?links > 0 && ?t IN (wd:Q7725634, wd:Q8261, wd:Q47461344, wd:Q571, wd:Q49084)) } GROUP BY ?w ?links ORDER BY DESC(?links) LIMIT 60 } "
+      + 'OPTIONAL { ?w wdt:P50 ?a. ?a rdfs:label ?n. FILTER(LANG(?n) = "en" || LANG(?n) = "mul") } ' + LABEL + "} GROUP BY ?w ?wLabel ?wDescription ?links ?date ORDER BY DESC(?links)").then(function (r) {
+      return r.filter(function (x) { return !/^Q\d+$/.test(x.wLabel); }).map(function (x) {
+        var q = tail(x.w);
+        return { src: "wd:" + q, kind: "Buch", title: x.wLabel, by: x.by || "", year: x.date.slice(0, 4), cover: "", link: "https://www.wikidata.org/wiki/" + q, text: x.wDescription || "", genres: [], date: day(x.date) };
+      });
+    });
+  }
+  function newPodcasts() { // gerade beliebt bei fyyd, mit dem Tag der letzten Folge
+    return getJson("https://api.fyyd.de/0.2/feature/podcast/hot?count=40&language=" + LANG).then(function (d) {
+      return list(d.data).filter(function (p) { return p.title; }).map(function (p) { return Object.assign(fromFyyd(p), { date: day(p.lastpub) }); });
     });
   }
 
-  return { games: games, newMangas: newMangas, charts: charts, search: search, near: near, alike: alike, details: details, info: info, cast: cast, episodes: episodes, manga: manga, animes: animes, people: people, anyone: anyone, works: worksOf, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
+  return { games: games, newMangas: newMangas, newBooks: newBooks, newPodcasts: newPodcasts, search: search, near: near, alike: alike, details: details, info: info, cast: cast, episodes: episodes, manga: manga, animes: animes, people: people, anyone: anyone, works: worksOf, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
 })();

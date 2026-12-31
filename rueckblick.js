@@ -226,7 +226,6 @@ var Rueckblick = (function () {
   function pictures() { // schon beim Öffnen laden, denn Teilen klappt nur gleich nach dem Tipp
     chosen().forEach(function (o) {
       var own = window.Pictures ? Pictures.get(o.id) : "", img;
-      if (!own && window.Coverquellen) o = Object.assign({}, o, { cover: Coverquellen.cover(o, pictures) || o.cover });
       if (pics[o.id] || !own && !o.cover) return;
       img = pics[o.id] = new Image();
       if (!own) { img.crossOrigin = "anonymous"; img.referrerPolicy = o.cover.indexOf("mangabaka") > 0 ? "strict-origin-when-cross-origin" : "no-referrer"; }

@@ -17,7 +17,7 @@ var Store = (function () {
     var state = STATES.indexOf(o.state) >= 0 ? o.state : "Watchlist";
     return {
       id: text(o.id, 80).replace(/[^\w-]/g, "") || newId(), src: text(o.src, 80), kind: KINDS.indexOf(o.kind) >= 0 ? o.kind : "Film",
-      title: text(o.title, 300).trim(), year: text(o.year, 20), cover: web(o.cover), link: web(o.link), by: text(o.by, 300),
+      title: text(o.title, 300).trim(), year: text(o.year, 20), cover: /^apple:/.test(o.src) && /mzstatic\.com/.test(o.cover) ? "" : web(o.cover), link: web(o.link), by: text(o.by, 300),
       genres: (Array.isArray(o.genres) ? o.genres : []).map(function (g) { return text(g, 40); }).filter(Boolean).slice(0, 12),
       minutes: count(o.minutes), text: text(o.text, 2000), where: text(o.where, 200), state: state,
       now: count(o.now) || 0, total: count(o.total), seasons: count(o.seasons), volumes: count(o.volumes), show: count(o.show), run: text(o.run, 20), rating: Math.min(count(o.rating) || 0, 10), rank: count(o.rank),
