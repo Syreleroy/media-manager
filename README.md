@@ -134,7 +134,7 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 - Schriftzüge für Filme und Spiele / Title logos for movies and games: [Wikimedia Commons](https://commons.wikimedia.org), Lizenz je Datei / license per file
 - Fotos von Personen / Photos of people: [Wikimedia Commons](https://commons.wikimedia.org), Lizenz je Datei / license per file
 - Bücher mit Cover / Books with covers: [Open Library](https://openlibrary.org)
-- Beschreibungen / Descriptions: [Wikipedia](https://de.wikipedia.org), CC BY-SA 4.0
+- Beschreibungen und deutsche Bücher / Descriptions and German books: [Wikipedia](https://de.wikipedia.org), CC BY-SA 4.0
 - Deutsche Bücher / German books: [Deutsche Nationalbibliothek](https://www.dnb.de/sru), CC0
 - Podcasts: [fyyd](https://fyyd.de), [gpodder.net](https://gpodder.net) und die Bilder aus den Feeds der Podcasts / and the pictures from the podcast feeds
 - Übersetzer / Translator: [bergamot-translator](https://github.com/browsermt/bergamot-translator), [Firefox Translations](https://github.com/mozilla/translations), Mozilla Public License 2.0

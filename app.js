@@ -1605,7 +1605,7 @@
       ["TVmaze", "https://www.tvmaze.com", "Serien, Anime, Folgen, Sendetermine und Bilder", ["CC BY-SA 4.0", cc + "by-sa/4.0/"]],
       ["MangaBaka", "https://mangabaka.org", "Manga mit Kapitelzahl und Cover", ["CC BY-NC-SA 4.0", cc + "by-nc-sa/4.0/"], T("Enthält Angaben von {0}.", "AniList, Anime-Planet, Kitsu, MangaUpdates, MyAnimeList, Shikimori")],
       ["Wikidata", "https://www.wikidata.org", "Filme, Spiele, Podcasts, Personen, Starttermine und Bewertungen", zero],
-      ["Wikipedia", "https://" + LANG + ".wikipedia.org", "Beschreibungen, gekürzt", ["CC BY-SA 4.0", cc + "by-sa/4.0/"]],
+      ["Wikipedia", "https://" + LANG + ".wikipedia.org", "Beschreibungen, gekürzt, und Bücher", ["CC BY-SA 4.0", cc + "by-sa/4.0/"]],
       ["Wikimedia Commons", "https://commons.wikimedia.org", "Fotos von Personen und Schriftzüge", null, T("Urheber und Lizenz stehen beim jeweiligen Bild. Den Link findest du auf der Seite der Person oder des Titels.")],
       ["Open Library", "https://openlibrary.org", "Bücher und Buchcover", null],
       ["Deutsche Nationalbibliothek", "https://www.dnb.de", "Deutsche Bücher", zero],

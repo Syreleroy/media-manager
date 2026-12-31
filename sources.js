@@ -368,13 +368,26 @@ var Sources = (function () {
       return out;
     });
   }
+  // Bücher mit eigenem Artikel in der deutschen Wikipedia. Die Kurzbeschreibung dort lautet etwa „Roman von Frank Schätzing (2004)“.
+  function wikiBooks(q) {
+    return getJson("https://de.wikipedia.org/w/api.php?format=json&origin=*&action=query&generator=search&gsrnamespace=0&gsrlimit=12&prop=pageprops%7Cdescription&ppprop=wikibase_item&gsrsearch=" + encodeURIComponent(q + " (Roman OR Buch OR Erzählung OR Sachbuch)"), true, 7000).then(function (d) {
+      var pages = d.query && d.query.pages || {}, words = key(q).trim().split(" ");
+      return Object.keys(pages).map(function (k) { return pages[k]; }).sort(function (a, b) { return a.index - b.index; }).map(function (p) {
+        var about = plain(p.description), id = p.pageprops && p.pageprops.wikibase_item, by = /\b(?:von|der|des) (?!de[rs]\b)([A-ZÄÖÜ][^,(]+?)(?= \(|,| aus |$)/.exec(about), year = /\b(1[4-9]\d\d|20\d\d)\b/.exec(about), title = plain(p.title).replace(/ \([^)]*\)$/, "");
+        if (!/^Q\d+$/.test(id || "") || !/roman|buch|erzählung|novelle|krimi|thriller|märchen|biogra|trilogie|gedicht/i.test(about) || /film|serie|hörspiel|schriftsteller|autor|verlag|verfilm|figur|theater|zeitschrift|musical|oper\b|spiel/i.test(about)) return null;
+        by = by && / von /.test(" " + about) ? /\bvon ([A-ZÄÖÜ][^,(]+?)(?= \(|,| aus |$)/.exec(about) : null;
+        if (!words.every(function (w) { return (key(title) + key(by ? by[1] : "")).indexOf(" " + w) >= 0; })) return null;
+        return { src: "wd:" + id, kind: "Buch", title: title, year: year ? year[1] : "", cover: "", link: "https://de.wikipedia.org/wiki/" + encodeURIComponent(p.title.replace(/ /g, "_")), total: null, genres: genres(about), by: by ? by[1].trim() : "", text: about };
+      }).filter(Boolean);
+    });
+  }
   function germanBooks(q, early) { // Open Library braucht manchmal über zehn Sekunden, deshalb kommt die Nationalbibliothek schon vorher
     if (window.Scanner && Scanner.isbn(q)) return byIsbn(Scanner.isbn(q), early);
     if (LANG !== "de") return openLibrary(q, 15);
     var words = key(q).trim().split(" ");
     function none() { return null; }
-    return Promise.all([openLibrary(q, 15, 9000).catch(none), national(q).then(function (l) { if (early) early(l.slice()); return isbnCovers(l); }).catch(none)]).then(function (r) {
-      if (!r[0] && !r[1]) throw new Error("Bücher nicht erreichbar");
+    return Promise.all([openLibrary(q, 15, 9000).catch(none), national(q).then(function (l) { if (early) early(l.slice()); return isbnCovers(l); }).catch(none), wikiBooks(q).catch(none)]).then(function (r) {
+      if (!r[0] && !r[1] && !r[2]) throw new Error("Bücher nicht erreichbar");
       var mine = list(r[1]).filter(function (h, n, all) { return h.sure || !all.concat(list(r[0])).some(function (o) { return o !== h && o.by && (o.sure || !o.isbns) && key(o.title) === key(h.title); }); }), fits = [], loose = [], out;
       function same(a, b) { return key(a.title) === key(b.title) && key(a.by.split(", ")[0]).trim().split(" ").pop() === key(b.by.split(", ")[0]).trim().split(" ").pop(); }
       list(r[0]).forEach(function (h) { // Open Library findet auch nur Ähnliches, das kommt nach hinten
@@ -383,7 +396,11 @@ var Sources = (function () {
         (twin || words.every(function (w) { return (key(h.title) + key(h.by)).indexOf(" " + w) >= 0; }) ? fits : loose).push(h);
       });
       function rank(h) { return key(h.title) === key(q) ? 1 : 0; }
-      out = fits.concat(mine).map(function (h, n) { return { h: h, n: n }; }).sort(function (a, b) { return rank(b.h) - rank(a.h) || a.n - b.n; }).map(function (x) { return x.h; }).concat(loose);
+      var wiki = [];
+      list(r[2]).forEach(function (h) { // aus der Wikipedia nur, was die anderen nicht haben. Dort fehlt manchmal der Autor.
+        if (!fits.concat(mine).some(function (d) { return same(d, h) || !h.by && key(d.title) === key(h.title); })) wiki.push(h);
+      });
+      out = fits.concat(wiki, mine).map(function (h, n) { return { h: h, n: n }; }).sort(function (a, b) { return rank(b.h) - rank(a.h) || a.n - b.n; }).map(function (x) { return x.h; }).concat(loose);
       out.part = !r[0] || !r[1];
       return out;
     });
