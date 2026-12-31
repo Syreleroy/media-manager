@@ -4,7 +4,23 @@ Diese Anleitung ist für dich oder eine Person, die dir hilft. Du brauchst dafü
 
 ## Was ohne dein Zutun weiterläuft
 
-Die App liegt bei GitHub Pages: https://syreleroy.github.io/media-manager/. Sie kostet nichts und hängt nicht an Claude. Deine Titel liegen nur auf deinen Geräten, deshalb ist die Sicherungsdatei wichtig: „Mehr“, dann „Sicherungsdatei speichern“.
+Die App liegt bei GitHub Pages: https://syreleroy.github.io/media-manager/. Sie kostet nichts und hängt nicht an Claude. Deine Titel liegen nur auf deinen Geräten, deshalb ist die Sicherungsdatei wichtig: „Profil“, „Einstellungen“, dann „Sicherungsdatei speichern“.
+
+## Eine fertige Änderung online stellen (Pull Request)
+
+1. Speichere in der App zuerst eine Sicherungsdatei.
+2. Öffne https://github.com/Syreleroy/media-manager/pulls, melde dich an und tippe auf den Pull Request.
+3. Tippe unten auf „Merge pull request“ und dann auf „Confirm merge“.
+4. Warte etwa zwei Minuten und öffne die App. Oben steht dann „Version … ist da“. Tippe auf „Aktualisieren“.
+
+Das kostet nichts und geht auch am Handy im Browser.
+
+## Deine Titel sichern
+
+- **Von selbst:** Die App legt jeden Tag, an dem du sie öffnest, eine Kopie an und behält die letzten sieben. Du findest sie unter „Profil“, „Sicherung“.
+- **Mit einem Knopf:** „Profil“, dann „Jetzt sichern“. Lege die Datei in iCloud Drive, Google Drive oder schick sie dir selbst per Mail. Die App erinnert dich jede Woche daran, wenn sich etwas geändert hat.
+- **Wichtig:** Lösche die App nicht vom Home-Bildschirm. Dann sind Titel und automatische Kopien weg, nur die Datei hilft noch.
+- **Neues Handy:** App installieren, „Profil“, „Sicherung“, „Sicherungsdatei laden“.
 
 ## Etwas ändern, ohne Programme zu installieren
 
@@ -16,7 +32,7 @@ Die App liegt bei GitHub Pages: https://syreleroy.github.io/media-manager/. Sie 
 Bei jeder Änderung müssen zwei Dateien mit, sonst bekommt niemand das Update:
 
 - `version.js`: die Nummer bei `"nr"` erhöhen und bei `"neu"` kurz sagen, was neu ist.
-- `sw.js`: die Zahl in `media-manager-26` um eins erhöhen. Neue Dateien zusätzlich bei `FILES` eintragen.
+- `sw.js`: die Zahl in `media-manager-28` um eins erhöhen. Neue Dateien zusätzlich bei `FILES` eintragen.
 
 ## Etwas rückgängig machen
 
@@ -29,11 +45,14 @@ Auf der Projektseite auf die Zahl der „Commits“ tippen, die letzte gute Fass
 | `index.html` | Grundgerüst, lädt alle anderen Dateien |
 | `app.css` | Aussehen |
 | `app.js` | Seiten, Knöpfe und Abläufe |
-| `store.js` | Speichert Titel, Ranglisten und Sicherungen auf dem Gerät |
+| `store.js` | Speichert Titel, Ranglisten, eigene Listen, Statistik und Sicherungen auf dem Gerät |
 | `sources.js` | Suche bei TVmaze, MangaBaka, Wikidata, Open Library, Nationalbibliothek und Podcast-Verzeichnissen |
 | `scanner.js`, `strichcode.js` | ISBN-Scanner |
 | `rueckblick.js` | Jahresrückblick |
+| `kopien.js` | Tägliche automatische Kopien der Titelliste |
 | `pictures.js` | Eigene Bilder |
+| `profil.js` | Name, Figuren und Farben für das Profilbild |
+| `coverquellen.js` | Cover von TMDB, MyAnimeList und Apple Books, alles anfangs aus |
 | `lang.js`, `namen.js` | Sechs Sprachen. Der deutsche Text ist der Schlüssel |
 | `beliebt.js`, `katalog.js`, `personen.js` | Fest eingebaute Titel und Namen |
 | `uebersetzer.js`, `uebersetzer/` | Übersetzer auf dem Gerät |
@@ -43,25 +62,25 @@ Auf der Projektseite auf die Zahl der „Commits“ tippen, die letzte gute Fass
 ## Regeln, die gelten sollten
 
 - Niemals Schlüssel, Passwörter oder die eigene Sicherungsdatei in das Projekt bei GitHub legen, es ist öffentlich.
-- Die Seite „Quellen und Lizenzen“ nicht entfernen, das verlangen die Dienste.
-- Die App kostenlos und ohne Werbung lassen. MangaBaka erlaubt nur nicht-kommerzielle Nutzung.
+- Die Seite „Quellen und Lizenzen“ und den Hinweis von TMDB nicht entfernen, das verlangen die Dienste.
+- Die App kostenlos und ohne Werbung lassen. MangaBaka und TMDB erlauben nur nicht-kommerzielle Nutzung.
+- Bilder von Apple nur zusammen mit einem Link zu Apple zeigen, das verlangen die Bedingungen.
+- MyAnimeList kommt über Jikan, eine inoffizielle Schnittstelle. Deshalb bleibt es ausgeschaltet, bis man es selbst einschaltet.
 - Einfaches JavaScript ohne `?.` und `??` schreiben, sonst startet die App auf älteren iPads nicht.
 - Neue Texte in `lang.js` in allen Sprachen ergänzen.
 - Nach jeder Änderung auf große Schrift, starken Kontrast und VoiceOver achten.
 
 ## Am Computer ausprobieren, bevor es online geht
 
-Im Ordner `app` ein Terminal öffnen und `python3 -m http.server 8000` starten. Danach zeigt http://localhost:8000 die App. Ein Doppelklick auf `index.html` reicht nicht.
-
-## Die Tests
-
-Der Ordner `tests` enthält die Prüfungen aus der Entwicklung. Sie brauchen Node, Chrome und `puppeteer-core`. Die Ordnernamen am Anfang jeder Datei (`/home/user/app`, `/tmp/…`) müssen an den eigenen Computer angepasst werden, sie laufen nicht sofort.
+Das Projekt bei GitHub über „Code“, „Download ZIP“ herunterladen und entpacken. Im entpackten Ordner ein Terminal öffnen und `python3 -m http.server 8000` starten. Danach zeigt http://localhost:8000 die App. Ein Doppelklick auf `index.html` reicht nicht.
 
 ## Wenn etwas kaputtgeht
 
 - **Suche findet nichts mehr:** Wahrscheinlich hat ein Dienst seine Adresse geändert. Die Abfragen stehen in `sources.js`.
 - **Cover fehlen:** Meist ist der Dienst kurz weg. Die App versucht es von selbst wieder.
 - **Update kommt nicht an:** Zahl in `sw.js` vergessen, oder App einmal ganz schließen und zweimal öffnen.
+
+- **Nach einem Merge geht etwas nicht:** Den gemergten Pull Request öffnen und auf „Revert“ tippen, dann den neuen Pull Request mergen. Danach in `version.js` und `sw.js` eine höhere Nummer als zuletzt eintragen, sonst bemerken die Geräte die Änderung nicht.
 
 ## Mit einer KI weiterarbeiten
 

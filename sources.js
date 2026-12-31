@@ -864,5 +864,34 @@ var Sources = (function () {
     });
   }
 
-  return { search: search, near: near, alike: alike, details: details, info: info, cast: cast, episodes: episodes, manga: manga, animes: animes, people: people, anyone: anyone, works: worksOf, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
+  // ---------- Neuerscheinungen ----------
+  function games(from, to) { // Spiele, die im Zeitraum zum ersten Mal erscheinen, bekannte zuerst
+    var a = '"' + from + 'T00:00:00Z"^^xsd:dateTime', b = '"' + to + 'T00:00:00Z"^^xsd:dateTime';
+    return ask("SELECT ?w ?wLabel ?wDescription ?links (MIN(?x) AS ?date) (SAMPLE(?l) AS ?logo) WHERE { { SELECT DISTINCT ?w ?x ?links WHERE { ?w wdt:P577 ?x. hint:Prior hint:rangeSafe true. FILTER(?x >= " + a + " && ?x <= " + b + ") "
+      + "?w wdt:P31 wd:Q7889; wikibase:sitelinks ?links; p:P577/psv:P577 [ wikibase:timeValue ?x; wikibase:timePrecision 11 ]. } } FILTER NOT EXISTS { ?w wdt:P577 ?e. FILTER(?e < " + a + ") } "
+      + "OPTIONAL { ?w wdt:P154 ?l } " + LABEL + "} GROUP BY ?w ?wLabel ?wDescription ?links ORDER BY DESC(?links) LIMIT 40").then(function (r) {
+      return r.filter(function (x) { return !/^Q\d+$/.test(x.wLabel); }).map(function (x) {
+        var q = tail(x.w);
+        return { src: "wd:" + q, kind: "Spiel", title: x.wLabel, year: x.date.slice(0, 4), cover: "", logo: file(x.logo), link: "https://www.wikidata.org/wiki/" + q, text: x.wDescription || "", genres: [], date: day(x.date) };
+      });
+    });
+  }
+  function newMangas(from) { // Reihen, die seit diesem Tag laufen, beliebte zuerst
+    return getJson("https://api.mangabaka.org/v1/series/search?limit=40&sort_by=popularity_asc&published_start_date_lower=" + from).then(function (d) {
+      return list(d.data).filter(function (m) { return /^(manga|manhwa|manhua|oel)$/.test(m.type) && !/^(pornographic|erotica)$/.test(m.content_rating); }).map(function (m) { return Object.assign(fromManga(m), { date: published(m, "start") }); });
+    });
+  }
+  // Bestenlisten von Apple für Deutschland. Apple erlaubt Bild und Titel nur mit einem Link zum eigenen Laden, deshalb zeigt jeder Eintrag dorthin.
+  function charts(kind) {
+    return getJson("https://itunes.apple.com/de/rss/" + (kind === "Buch" ? "topebooks" : "toppodcasts") + "/limit=100/json").then(function (d) {
+      return list(d.feed && d.feed.entry).map(function (e) {
+        function at(n) { return e[n] && e[n].label || ""; }
+        var url = list(e.link)[0], big = list(e["im:image"]).slice(-1)[0], date = day(at("im:releaseDate"));
+        return { src: "apple:" + (e.id && e.id.attributes && e.id.attributes["im:id"]), kind: kind, title: at("im:name"), by: at("im:artist"), year: kind === "Buch" ? date.slice(0, 4) : "", date: date,
+          cover: big ? big.label.replace(/\/\d+x\d+bb\.(png|jpg)$/, kind === "Buch" ? "/400x600bb.jpg" : "/400x400bb.jpg") : "", link: url && url.attributes ? url.attributes.href : "", genres: [], text: plain(at("summary")) };
+      }).filter(function (h) { return h.title && !/undefined/.test(h.src); });
+    });
+  }
+
+  return { games: games, newMangas: newMangas, charts: charts, search: search, near: near, alike: alike, details: details, info: info, cast: cast, episodes: episodes, manga: manga, animes: animes, people: people, anyone: anyone, works: worksOf, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
 })();

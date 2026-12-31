@@ -42,8 +42,11 @@ var Scanner = (function () {
   function found(code) {
     var right = isbn(code), end = done;
     if (!right) { say(T("Das ist keine ISBN. Bücher haben eine Nummer, die mit 978 oder 979 beginnt.")); return false; }
-    close();
-    end(right);
+    var mine = box;
+    clearTimeout(timer);
+    box.classList.add("caught"); // der Rahmen rastet kurz ein, dann geht es weiter
+    say(T("ISBN {0} erkannt, das Buch wird gesucht.", right));
+    setTimeout(function () { if (box === mine) { close(); end(right); } }, 280);
     return true;
   }
   function watch() {
@@ -121,7 +124,7 @@ var Scanner = (function () {
     box.setAttribute("aria-modal", "true");
     box.setAttribute("aria-label", T("ISBN scannen"));
     box.innerHTML = '<div class="over"><h2>' + T("ISBN scannen") + '</h2><button type="button" class="x" aria-label="' + T("Schließen") + '">' + icon("close") + '</button></div>'
-      + '<div class="view"><video playsinline muted autoplay aria-hidden="true"></video><i aria-hidden="true"></i></div>'
+      + '<div class="view"><video playsinline muted autoplay aria-hidden="true"></video><i aria-hidden="true"><u></u></i></div>'
       + '<div class="under"><p class="tip" role="status">' + T("Die Kamera startet…") + '</p><div><label class="shoot">' + icon("camera") + T("Foto machen") + '<input type="file" accept="image/*" capture="environment"></label><button type="button" class="typed">' + T("Nummer eintippen") + '</button></div><p class="local">' + T("Das Kamerabild bleibt auf deinem Gerät.") + "</p></div>";
     video = box.querySelector("video");
     video.muted = true;

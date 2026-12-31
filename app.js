@@ -23,18 +23,85 @@
   function link(to) { return "#" + (to ? to.split("/").map(encodeURIComponent).join("-") : "start"); }
   var Own = window.Pictures && !demo ? Pictures : null; // eigene Bilder gehen vor
   function logoUrl(name) { return "https://commons.wikimedia.org/wiki/Special:FilePath/" + encodeURIComponent(name) + "?width=330"; }
+  // Ohne Bild gibt es ein eigenes Ersatzcover: Farbe und Muster je Kategorie (app.css, .k-Film und Co.), dazu Titel und Jahr.
   function cover(o, cls) {
-    var n = 0, own = Own ? Own.get(o.id) : "";
-    if (own) return '<div data-cover-of="' + esc(o.id) + '" data-size="' + (cls || "") + '" class="cover ' + (cls || "") + '"><img src="' + own + '" alt=""></div>';
-    for (var i = 0; i < o.title.length; i++) n = (n * 31 + o.title.charCodeAt(i)) % 9973;
+    var own = Own ? Own.get(o.id) : "", more = !own && !demo && window.Coverquellen ? Coverquellen.cover(o, function () { if (path() === "t/" + o.id && Coverquellen.shop(o) && !typing()) draw(true); else renew(o); }) : "";
+    if (more) o = Object.assign({}, o, { cover: more });
     var logo = !o.cover && o.logo && !demo; // ohne Cover hilft der Schriftzug des Titels
-    if (logo) return '<div data-cover-of="' + esc(o.id || "") + '" data-size="' + (cls || "") + '" class="cover logo ' + (cls || "") + '" style="background-color:' + COLORS[n % COLORS.length] + '"><b aria-hidden="true">' + esc(o.title) + "</b>" + icon(o.kind)
-      + '<img loading="lazy" src="' + logoUrl(o.logo) + '" alt=""></div>';
-    return '<div data-cover-of="' + esc(o.id || "") + '" data-size="' + (cls || "") + '" class="cover ' + (o.kind === "Podcast" && o.cover ? "square " : "") + (cls || "") + '" style="background-color:' + COLORS[n % COLORS.length] + '"><b aria-hidden="true">' + esc(o.title) + "</b>" + icon(o.kind)
-      + (o.cover ? "<img " + (demo ? 'data-cover="' : 'loading="lazy" referrerpolicy="' + (o.cover.indexOf("mangabaka") > 0 ? "strict-origin-when-cross-origin" : "no-referrer") + '" src="') + esc(o.cover) + '" alt="">' : "") + "</div>";
+    var head = '<div data-cover-of="' + esc(o.id || "") + '" data-size="' + (cls || "") + '" data-src="' + esc(o.src || "") + '" class="cover k-' + o.kind + " " + (cls || "");
+    if (own) return head + '"><img src="' + own + '" alt=""></div>';
+    if (logo) return head + " logo" + logoLook(o.logo) + '" data-logo="' + esc(o.logo) + '">' + plain(o) + '<img loading="lazy" src="' + logoUrl(o.logo) + '" alt=""></div>';
+    return head + (o.kind === "Podcast" && o.cover ? " square" : "") + '">' + plain(o)
+      + (o.cover ? "<img " + (demo ? 'data-cover="' : (/big/.test(cls) ? "" : 'loading="lazy" ') + 'referrerpolicy="' + (o.cover.indexOf("mangabaka") > 0 ? "strict-origin-when-cross-origin" : "no-referrer") + '" src="') + esc(o.cover) + '" alt="">' : "") + "</div>";
   }
+  function renew(o) { // alle Stellen, an denen dieser Titel gerade steht
+    each(".cover", function (e) {
+      if (o.src ? e.getAttribute("data-src") !== o.src : e.getAttribute("data-cover-of") !== o.id) return;
+      e.outerHTML = cover(Store.get(e.getAttribute("data-cover-of")) || Object.assign({}, o, { id: "" }), e.getAttribute("data-size"));
+    });
+  }
+  function plain(o) { return '<b aria-hidden="true" lang="' + LANG + '">' + esc(o.title) + '</b><small aria-hidden="true">' + esc(String(o.year || "").slice(0, 4)) + "</small>" + icon(o.kind); }
+  // Schriftzüge gibt es in allen Farben. Einfarbige zeigt die App weiß, bunte bleiben, wie sie sind, bei Bedarf auf heller Fläche.
+  // Welcher Fall es ist, misst sie einmal je Schriftzug aus und merkt es sich.
+  var LOOKS = "media-manager-logos", logoLooks = {}, logoWait = false;
+  try { logoLooks = JSON.parse(localStorage.getItem(LOOKS)) || {}; } catch (e) { /* dann neu messen */ }
+  function logoLook(name) { var l = logoLooks[name] || (/\.jpe?g$/i.test(name) ? "plate" : ""); return l && l !== "white" ? " " + l : ""; }
+  function measure(img) {
+    var c = document.createElement("canvas"), w = c.width = 80, h = c.height = Math.max(8, Math.min(160, Math.round(80 * img.naturalHeight / img.naturalWidth))), g = c.getContext("2d"), n = 0, sum = 0, square = 0;
+    g.drawImage(img, 0, 0, w, h);
+    for (var d = g.getImageData(0, 0, w, h).data, i = 0; i < d.length; i += 4) if (d[i + 3] > 128) {
+      var v = d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11;
+      n++; sum += v; square += v * v;
+    }
+    if (!n) return "white";
+    var mean = sum / n, spread = Math.sqrt(Math.max(0, square / n - mean * mean));
+    return n > w * h * .9 ? "plate" : spread < 40 ? "white" : mean > 150 && n > w * h * .45 ? "bare" : mean > 150 ? "white" : "plate"; // plate: heller Grund, bare: ohne Umfärben
+  }
+  function checkLogos() {
+    if (demo || logoWait || !window.fetch) return;
+    var names = [];
+    each("[data-logo]", function (e) { var n = e.getAttribute("data-logo"); if (!logoLooks[n] && names.indexOf(n) < 0) names.push(n); });
+    if (!names.length) return;
+    names = names.slice(0, 20);
+    logoWait = true;
+    fetch("https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&prop=imageinfo&iiprop=url&iiurlwidth=250&titles=" + encodeURIComponent(names.map(function (n) { return "File:" + n; }).join("|"))).then(function (r) { return r.json(); }).then(function (d) {
+      var q = d.query || {}, same = {}, jobs;
+      (q.normalized || []).forEach(function (x) { same[x.to] = x.from; });
+      jobs = Object.keys(q.pages || {}).map(function (k) {
+        var p = q.pages[k], name = (same[p.title] || p.title).slice(5), info = p.imageinfo && p.imageinfo[0];
+        return info && info.thumburl ? new Promise(function (done) {
+          var img = new Image();
+          img.crossOrigin = "anonymous";
+          img.onload = function () { try { logoLooks[name] = measure(img); } catch (e) { logoLooks[name] = "white"; } done(); };
+          img.onerror = done;
+          img.src = info.thumburl;
+        }) : (logoLooks[name] = "white");
+      });
+      return Promise.all(jobs);
+    }).then(function () {
+      try { localStorage.setItem(LOOKS, JSON.stringify(logoLooks)); } catch (e) { /* nicht schlimm */ }
+      each("[data-logo]", function (e) { var l = logoLooks[e.getAttribute("data-logo")]; if (l && e.classList.contains("logo")) { e.classList.toggle("plate", l === "plate"); e.classList.toggle("bare", l === "bare"); } });
+    }, function () { /* ohne Netz bleibt es weiß */ }).then(function () { logoWait = false; });
+  }
+  // Groß gezeigte Cover gibt es bei TVmaze und Open Library auch schärfer. Sie legen sich über das kleine, sobald sie da sind.
+  function sharpen() {
+    if (demo || navigator.connection && navigator.connection.saveData) return;
+    each(".cover.big > img", function (small) {
+      var src = small.src.replace("/medium_portrait/", "/original_untouched/").replace("image.tmdb.org/t/p/w342/", "image.tmdb.org/t/p/w780/").replace(/(covers\.openlibrary\.org\/b\/id\/\d+)-M\./, "$1-L."), img = new Image();
+      if (src === small.src || !/^https:/.test(src)) return;
+      img.alt = "";
+      img.referrerPolicy = "no-referrer";
+      img.onload = function () {
+        if (!small.parentNode || img.naturalWidth <= small.naturalWidth) return;
+        small.parentNode.appendChild(img);
+        if (!calmly()) img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
+      };
+      img.src = src;
+    });
+  }
+  function badge(o) { return o.rating ? '<em class="badge"><i class="hidden">' + T("Bewertung {0} von 10", o.rating) + '</i>' + icon("star") + '<span aria-hidden="true">' + o.rating + "</span></em>" : ""; }
   function bar(o) {
-    return o.total ? '<div class="bar" data-bar="' + o.id + '"><i style="width:' + Math.round(o.now / o.total * 100) + '%"></i></div>' : '<div class="bar none"></div>';
+    return o.total ? '<div class="bar" data-bar="' + o.id + '"><i style="transform:scaleX(' + Math.min(1, o.now / o.total).toFixed(3) + ')"></i></div>' : '<div class="bar none"></div>';
   }
   function place(o) {
     if (!UNIT[o.kind]) return "";
@@ -50,10 +117,10 @@
   var EN = LANG === "de" ? ' lang="en"' : ""; // Watchlist und Co. bleiben im Deutschen englisch
   function T1(x) { return T(x); } // für map, das sonst die Nummer mitgibt
   var RUN = { "läuft": "Läuft noch", fertig: "Abgeschlossen", pausiert: "Pausiert" };
-  function tile(o) {
-    return '<a class="tile" href="' + link("t/" + o.id) + '">' + cover(o) + "<strong>" + (o.fav ? '<em class="fav">' + icon("heart") + '<i class="hidden">' + T("Favorit") + ': </i></em>' : "") + esc(o.title) + "</strong><span>" + info(o)
-      + (o.rating ? '<em class="score"><i class="hidden">, ' + T("Bewertung {0} von 10", o.rating) + '</i>' + icon("star") + '<span aria-hidden="true">' + o.rating + "</span></em>" : "") + (size(o) ? "<br>" + size(o).replace(/(\d) /g, "$1\u00a0") : "") + "</span></a>";
+  function tile(o) { // Staffeln und Folgen stehen nur auf der Titelseite
+    return '<a class="tile" href="' + link("t/" + o.id) + '"><div class="art">' + cover(o) + badge(o) + "</div><strong>" + favMark(o) + esc(o.title) + "</strong><span>" + info(o) + "</span></a>";
   }
+  function favMark(o) { return o.fav ? '<em class="fav">' + icon("heart") + '<i class="hidden">' + T("Favorit") + ': </i></em>' : ""; }
   function chip(label, on, action, value) {
     return '<button type="button" class="chip" aria-pressed="' + !!on + '" data-do="' + action + '" data-v="' + esc(value) + '">' + esc(label) + "</button>";
   }
@@ -61,39 +128,111 @@
   function newest(a, b) { return b.added - a.added; }
 
   // ---------- Navigation ----------
+  // Breit: feste Leiste links in Gruppen. Handy: fünf Knöpfe unten, alles Übrige liegt im Profil.
+  function wide() { return window.innerWidth >= 720; }
   function drawNav(path) {
-    function a(to, ic, name, cls) {
-      var on = path === to || (to === "" && path === "") || (cls === "phone kinds" && path.indexOf("k/") === 0);
-      return '<a class="' + (cls || "") + '" href="' + link(to) + '"' + (on ? ' aria-current="page"' : "") + ">" + icon(ic) + "<span>" + name + "</span></a>";
+    var part = path.split("/")[0], all = Store.all(), n = fresh_().length;
+    var home = wide() ? { l: "listen", e: "profil", bild: "profil", mehr: "profil", quellen: "profil", personen: "profil", p: "profil", jahr: "profil" }[part] || path
+      : part === "k" ? "alle" : part === "neues" ? "kalender" : /^(l|listen|statistik|favoriten|e|bild|mehr|quellen|personen|jahr)$/.test(part) ? "profil" : path;
+    function a(to, ic, name, cls, count) {
+      return '<a class="' + (cls || "") + '" href="' + link(to) + '"' + (home === to ? ' aria-current="page"' : "") + ">" + (ic ? icon(ic) : Profil.avatar()) + "<span>" + name + "</span>"
+        + (count ? '<small aria-hidden="true">' + count + "</small>" : "") + "</a>";
     }
-    $nav.innerHTML = '<div class="brand">Media Manager</div>' + a("", "home", T("Start")) + a("alle", "grid", T("Alle Medien")) + a("favoriten", "heart", T("Favoriten"), "wide")
-      + KINDS.map(function (k) { return a("k/" + k, k, T(MANY[k]), "wide"); }).join("") + "<hr>"
-      + a("neu", "plus", T("Hinzufügen"), "phone add") + (demo ? "" : a("personen", "Person", T("Personen"), "wide") + a("neues", "bell", T("Neues"))) + a("heute", "dice", T("Was heute?"), demo ? "" : "wide") + a("jahr", "trophy", T("Jahresrückblick"), "wide")
-      + a("mehr", "cog", T("Einstellungen"), "wide") + a("mehr", "cog", T("Mehr"), "phone");
+    function dot(html) { return n ? html.replace("</span>", '</span><em class="dot"><i aria-hidden="true">' + n + '</i><i class="hidden">' + T("{0} neu", n) + "</i></em>") : html; }
+    var at = ($nav.querySelector(".places") || {}).scrollTop || 0;
+    $nav.innerHTML = '<div class="brand"><img src="icon-192.png" alt="" width="30" height="30">Media Manager</div><div class="places">' + a("", "home", T("Start")) + '<h6 class="pc">' + T("Übersicht") + "</h6>"
+      + (demo ? "" : a("neues", "bell", T("Neuerscheinungen"), "pc")) + a("alle", "grid", T("Medien"), "mob") + a("neu", "plus", T("Hinzufügen"), "mob add") + (demo ? "" : dot(a("kalender", "calendar", T("Kalender"))))
+      + a("listen", "rows", T("Listen"), "pc") + a("statistik", "chart", T("Statistik"), "pc") + a("favoriten", "heart", T("Favoriten"), "pc") + '<h6 class="pc">' + T("Medien") + "</h6>" + a("alle", "grid", T("Alle"), "pc", all.length)
+      + KINDS.map(function (k) { return a("k/" + k, k, T(MANY[k]), "pc", all.filter(function (i) { return i.kind === k; }).length); }).join("") + "</div>"
+      + a("profil", "", '<b class="pc">' + esc(Profil.get().name || T("Mein Profil")) + '</b><b class="mob">' + T("Profil") + '</b><small class="pc">' + T("Einstellungen") + "</small>", "meb").replace(/<\/a>$/, icon("cog") + "</a>");
+    if (at) $nav.querySelector(".places").scrollTop = at;
+  }
+  // Kopf jeder Seite: Name links, rechts immer dieselben Werkzeuge.
+  function head(title, sub, tools, find) {
+    return '<div class="hd"><div><h1>' + title + "</h1>" + (sub ? "<p>" + sub + "</p>" : "") + '</div><div class="to">'
+      + (find ? '<label class="search">' + icon("search") + '<input type="search" id="find" placeholder="' + T("Suchen") + '" aria-label="' + T("In meinen Titeln suchen") + '" autocomplete="off" enterkeyhint="search" value="' + esc(view.find) + '"></label>' : "")
+      + (tools || "") + '<a class="primary add pc" href="' + link("neu") + '">' + icon("plus") + T("Hinzufügen") + '</a></div></div><div id="found"></div>';
   }
 
   // ---------- Seiten ----------
   function pageStart() {
-    var on = Store.all().filter(function (i) { return i.state === "In-progress"; }).sort(recent);
-    var html = '<h1 class="hidden">' + T("Start") + '</h1>' + top();
+    var on = goingOn(), hero = on[0] || Store.all().slice().sort(recent)[0], rest = on.slice(1, 13);
+    var html = head(T("Start"), "", "", Store.all().length);
     if (demo && demo.waiting() && !Store.all().length) return html + install();
-    if (!Store.all().length) return html + install() + empty(T("Noch keine Titel"), T("Füge den ersten Film, die erste Serie oder ein Buch hinzu. Hast du eine Sicherungsdatei, kannst du sie in den Einstellungen laden."));
-    html += install() + reminder() + "<h2>" + T("Kategorien") + "</h2>" + kindTiles();
-    if (on.length) html += "<h2>" + T("Weiterschauen") + "</h2><div class=\"going\">" + on.slice(0, 6).map(going).join("") + "</div>";
-    if (!demo) html += '<div id="soon">' + soonBox() + "</div>";
-    return html + "<h2>" + T("Meine Medien") + "</h2>" + shelf("start", Store.all());
+    if (!Store.all().length) return html + install() + empty(T("Noch keine Titel"), T("Füge den ersten Film, die erste Serie oder ein Buch hinzu. Hast du eine Sicherungsdatei, kannst du sie in den Einstellungen laden.")) + '<div id="lost">' + lostBox() + "</div>" + '<div id="cinema">' + cinemaRow() + "</div>";
+    html += '<div id="fresh">' + freshBox() + '</div><div class="two start">' + stage(hero) + '<div id="soon">' + soonBox() + "</div></div>" + install() + reminder();
+    if (rest.length) html += "<h2>" + T("Weiterschauen") + '</h2><div class="swipe going" data-swipe="going">' + rest.map(going).join("") + "</div>";
+    html += '<div class="done-now">' + Store.all().filter(function (o) { return o.id === view.ended || ended(o); }).sort(recent).slice(0, 3).map(endBox).join("") + "</div>";
+    return html + '<div id="cinema">' + cinemaRow() + "</div>" + todayBox() + '<div class="mob"><h2>' + T("Kategorien") + "</h2>" + kindTiles() + "</div>";
+  }
+  function through(o) { return !!UNIT[o.kind] && !!o.total && o.now >= o.total; } // alles gesehen, was es gibt
+  function ended(o) { return o.state === "In-progress" && through(o) && o.run !== "läuft"; }
+  // Was gerade läuft, zuletzt Genutztes vorn. Solange die Seite offen ist, bleibt die Reihenfolge, sonst springt beim Abhaken alles.
+  function goingOn() {
+    var on = Store.all().filter(function (o) { return o.state === "In-progress" && !through(o); }).sort(recent), was = view.order;
+    if (was) on.sort(function (a, b) { return (was.indexOf(a.id) + 1 || 999) - (was.indexOf(b.id) + 1 || 999); });
+    view.order = on.map(function (o) { return o.id; });
+    return on;
+  }
+  function doneButton(o, cls) { // der eine Knopf, der den Titel weiterbringt
+    function b(what, v, ic, text) { return '<button type="button" class="' + cls + '" data-do="' + what + '" data-id="' + o.id + '" data-v="' + v + '">' + icon(ic) + text + "</button>"; }
+    if (o.state === "Watchlist") return b("state", "In-progress", "play", T("Damit anfangen"));
+    if (o.state !== "In-progress" || through(o)) return "";
+    return DID[o.kind] ? b("step", 1, "check", T(DID[o.kind])) : o.kind === "Film" ? b("state", "Completed", "check", T("Fertig gesehen")) : '<a class="' + cls + '" href="' + link("t/" + o.id) + '">' + T("Seite eintragen") + "</a>";
+  }
+  function stage(o) {
+    var next = nextUp(o);
+    return '<section class="hero stage" aria-label="' + esc(o.title) + '"><div class="glow" aria-hidden="true">' + cover(o, "behind") + '</div><a href="' + link("t/" + o.id) + '" aria-label="' + esc(T("{0} öffnen", o.title)) + '">' + cover(o, "big") + '</a><div class="about"><h2>' + esc(o.title) + "</h2>"
+      + (next ? '<p class="ep"><strong>' + episodeName(next) + "</strong>" + (next.title ? '<span lang="en">' + esc(next.title) + "</span>" : "") + "</p>" : "<p>" + (UNIT[o.kind] && o.state === "In-progress" ? place(o) : info(o)) + "</p>") + (o.total && o.state === "In-progress" ? bar(o) : "") + doneButton(o, "primary") + "</div></section>";
+  }
+  // Die nächsten Folgen mit Namen, damit sie auch auf dem Start und ohne Internet dastehen. Gemerkt werden je Titel nur die kommenden 30.
+  var FOLGEN = "media-manager-folgen", eps = {}, epsBusy = false, epsTried = {};
+  try { eps = JSON.parse(localStorage.getItem(FOLGEN)) || {}; } catch (e) { /* neu laden */ }
+  function nextUp(o) {
+    var e = eps[o.id], got = shows[o.id];
+    if (!hasEpisodes(o) || o.state !== "In-progress") return null;
+    if (got && got.list && got.list.length === o.total) { e = got.list[o.now]; return e ? { season: e.season, number: e.number || 1, title: /^(Episode|Folge) \d+$/.test(e.title) ? "" : e.title, date: e.date } : null; }
+    return e && e.all === o.total && e.list[o.now - e.from] || null;
+  }
+  function episodeName(e) { return seasonName(e.season) + ", " + T("Folge {0}", e.number) + (e.date > Store.today() ? ", " + T("ab {0}", when(e.date)) : ""); }
+  function keepEpisodes(id, r) {
+    var o = Store.get(id), from;
+    if (!o || !r.list.length) return;
+    from = Math.max(0, o.now - 1);
+    eps[id] = { at: Date.now(), all: r.list.length, from: from, list: r.list.slice(from, from + 30).map(function (e, n) {
+      return { season: e.season, number: e.number || n + 1, title: /^(Episode|Folge) \d+$/.test(e.title) ? "" : e.title, date: e.date };
+    }) };
+    Object.keys(eps).forEach(function (k) { if (!Store.get(k)) delete eps[k]; });
+    try { localStorage.setItem(FOLGEN, JSON.stringify(eps)); } catch (e) { /* nicht schlimm */ }
+  }
+  function loadNextUp() { // für das, was auf dem Start steht, nacheinander und höchstens einmal je Woche
+    var o = epsBusy || demo ? null : goingOn().slice(0, 8).filter(function (o) {
+      var e = eps[o.id];
+      return hasEpisodes(o) && !shows[o.id] && !epsTried[o.id] && !(e && Date.now() - e.at < 6048e5 && (nextUp(o) || e.all !== o.total));
+    })[0];
+    if (!o) return;
+    epsBusy = epsTried[o.id] = true;
+    shows[o.id] = { wait: true };
+    Sources.episodes(o).then(function (r) { shows[o.id] = r; learn(o.id, r); }, function () { delete shows[o.id]; }).then(function () {
+      if ((path() === "" || path() === "t/" + o.id) && !typing() && !dealing) draw(true);
+      setTimeout(function () { epsBusy = false; loadNextUp(); }, 700);
+    });
   }
   function going(o) {
-    var fast = DID[o.kind];
-    return '<div class="go"><a href="' + link("t/" + o.id) + '" aria-label="' + esc(o.title) + '">' + cover(o, "small") + '</a><div><a href="' + link("t/" + o.id) + '"><strong>' + esc(o.title)
-      + "</strong><span>" + T(o.kind) + (UNIT[o.kind] ? ", " + place(o) : "") + "</span></a>" + bar(o)
-      + (fast ? '<button type="button" class="more" data-do="step" data-id="' + o.id + '" data-v="1">' + icon("plus") + T(fast) + "</button>"
-        : o.kind === "Film" ? '<button type="button" class="more" data-do="state" data-id="' + o.id + '" data-v="Completed">' + icon("check") + T("Fertig gesehen") + "</button>"
-        : '<a class="more" href="' + link("t/" + o.id) + '">' + T("Seite eintragen") + '</a>') + "</div></div>";
+    var fast = DID[o.kind] ? ["step", 1, T(DID[o.kind])] : o.kind === "Film" ? ["state", "Completed", T("Fertig gesehen")] : null;
+    return '<div class="go"><a href="' + link("t/" + o.id) + '"><div class="art">' + cover(o) + "</div>" + (o.total ? bar(o) : '<div class="bar none"></div>') + "<strong>" + esc(o.title) + "</strong><span>" + (UNIT[o.kind] ? place(o) : info(o)) + "</span></a>"
+      + (fast ? '<button type="button" class="round" data-do="' + fast[0] + '" data-id="' + o.id + '" data-v="' + fast[1] + '" aria-label="' + esc(o.title + ": " + fast[2]) + '">' + icon("check") + "</button>" : "") + "</div>";
   }
-  function top() {
-    return '<div class="top"><label class="search">' + icon("search") + '<input type="search" id="find" placeholder="' + T("In meinen Titeln suchen") + '" aria-label="' + T("In meinen Titeln suchen") + '" autocomplete="off" enterkeyhint="search" value="' + esc(view.find) + '"></label>'
-      + '<a class="primary" href="' + link("neu") + '">' + icon("plus") + T("Titel hinzufügen") + "</a></div><div id=\"found\"></div>";
+  // Alles gesehen: „Completed“ und eine Bewertung anbieten.
+  function endBox(o) {
+    var over = o.state === "Completed";
+    return '<section class="ended"><a href="' + link("t/" + o.id) + '" aria-label="' + esc(T("{0} öffnen", o.title)) + '">' + cover(o, "tiny") + "</a><div><h2>" + esc(o.title) + "</h2><p>" + (over ? T("Wie hat es dir gefallen?") : T("Alles geschafft.") + " " + T("Wie hat es dir gefallen?")) + "</p></div>" + starRow(o)
+      + (over ? '<button type="button" class="plain" data-do="ended" data-id="' + o.id + '">' + T(o.rating ? "Fertig" : "Später") + "</button>" : '<button type="button" class="primary"' + EN + ' data-do="state" data-id="' + o.id + '" data-v="Completed">' + icon("check") + T("Completed") + "</button>") + "</section>";
+  }
+  function starRow(o) {
+    var stars = "";
+    for (var n = 1; n <= 10; n++) stars += '<button type="button" class="' + (n <= o.rating ? "on" : "") + '" aria-label="' + T(n === o.rating ? "Bewertung löschen, jetzt {0} von 10" : "{0} von 10", n) + '" aria-pressed="' + (n === o.rating) + '" data-do="rate" data-id="' + o.id + '" data-v="' + n + '">' + icon("star") + "</button>";
+    return '<div class="stars" role="group" aria-label="' + T("Bewertung") + '">' + stars + "</div>";
   }
   function install() {
     if (demo) return '<div id="sync">' + demo.warning() + "</div>";
@@ -102,49 +241,82 @@
       ? T("Tippe in Safari auf Teilen und dann auf „Zum Home-Bildschirm“. Die App auf dem Home-Bildschirm hat ihre eigene Liste, trage deine Titel deshalb dort ein.")
       : T("Öffne das Menü deines Browsers und wähle „App installieren“ oder „Zum Startbildschirm hinzufügen“.")) + "</div>";
   }
-  // Die Titel liegen nur auf dem Gerät. Nach zwei Wochen ohne Sicherung einmal daran erinnern, danach jeden Monat.
+  // Die Titel liegen nur auf dem Gerät. Ist die letzte Sicherungsdatei über eine Woche alt und hat sich etwas geändert, daran erinnern.
   function reminder() {
     var last = Store.lastBackup(), late = 0, all = Store.all(), now = Date.now();
     try { late = Number(localStorage.getItem("media-manager-later")) || 0; } catch (e) { /* Speicher gesperrt */ }
     if (demo || late > now || !all.length) return "";
-    if (last ? now - new Date(last).getTime() < 2592000000 : now - Math.min.apply(null, all.map(function (i) { return i.added; })) < 1209600000) return "";
+    if (last ? now - new Date(last).getTime() < 6912e5 || !all.some(function (i) { return i.changed > new Date(last).getTime() + 864e5; }) : now - Math.min.apply(null, all.map(function (i) { return i.added; })) < 2592e5) return "";
     return '<div class="hint"><strong>' + T("Sichere deine Titel") + '</strong>' + (last ? T("Die letzte Sicherung ist vom {0}.", dateText(last)) : T("Es gibt noch keine Sicherung.")) + " " + T("Deine Titel liegen nur auf diesem Gerät.") + "<br>"
-      + '<a class="plain" href="' + link("mehr") + '">' + T("Zur Sicherung") + '</a> <button type="button" class="more" data-do="later">' + T("Später") + '</button></div>';
+      + '<button type="button" class="primary" data-do="backup">' + icon("save") + T("Jetzt sichern") + '</button> <button type="button" class="more" data-do="later">' + T("Später") + '</button></div>';
   }
   function empty(head, body) {
     return '<div class="empty"><h2>' + head + "</h2><p>" + body + '</p><a class="primary" href="' + link("neu") + '">' + icon("plus") + T("Titel hinzufügen") + "</a></div>";
   }
+  // Status, Genre und Sortierung stecken im Filter. Was gerade gilt, steht als Chip darüber und lässt sich dort abwählen.
+  function flip() {
+    return '<div class="flip" role="group" aria-label="' + T("Ansicht") + '">' + [["", "grid", "Raster"], ["1", "rows", "Liste"]].map(function (x) { return '<button type="button" data-do="rows" data-v="' + x[0] + '" aria-pressed="' + (!!pref.rows === !!x[0]) + '" aria-label="' + T(x[2]) + '">' + icon(x[1]) + "</button>"; }).join("") + "</div>";
+  }
+  function listTools(key) {
+    return flip() + '<button type="button" class="plain" data-do="filter" data-v="' + esc(key) + '" aria-haspopup="dialog">' + icon("filter") + '<span class="pc">' + T("Filter") + '</span><span class="mob hidden">' + T("Filter") + "</span></button>";
+  }
+  function genresOf(items) { var names = {}; items.forEach(function (i) { i.genres.forEach(function (g) { names[g] = 1; }); }); return Object.keys(names).sort(function (a, b) { return T(a) < T(b) ? -1 : 1; }); }
+  function sortKey() { return SORTS[pref.sort] ? pref.sort : "new"; }
   function shelf(key, items) {
-    var tab = view.tab[key] || "Watchlist", genre = view.genre[key] || "", names = {};
-    items.forEach(function (i) { i.genres.forEach(function (g) { names[g] = 1; }); });
-    if (genre && !names[genre]) genre = view.genre[key] = "";
-    var tabs = (key === "alle" ? ["Alle"] : []).concat(STATES);
-    if (key === "alle" && !view.tab[key]) tab = "Alle";
-    var show = items.filter(function (i) { return (tab === "Alle" || i.state === tab) && (!genre || i.genres.indexOf(genre) >= 0); }).sort(newest);
-    return '<div class="tabs" role="group" aria-label="' + T("Nach Status zeigen") + '" data-key="' + esc(key) + '">' + tabs.map(function (s) {
-      var n = s === "Alle" ? items.length : items.filter(function (i) { return i.state === s; }).length;
-      return '<button type="button" aria-pressed="' + (s === tab) + '" data-do="tab" data-v="' + s + '"' + (s === "Alle" ? "" : EN) + ">" + T(s) + ' <small aria-hidden="true">' + n + '</small><i class="hidden" lang="' + LANG + '">' + amount(n, "Titel", "Titel") + "</i></button>";
-    }).join("") + "</div>" + (Object.keys(names).length ? '<label class="pick">' + T("Genre") + ' <select data-change="genre" data-key="' + esc(key) + '"><option value="">' + T("Alle") + '</option>'
-      + Object.keys(names).sort(function (a, b) { return T(a) < T(b) ? -1 : 1; }).map(function (g) { return '<option value="' + esc(g) + '"' + (g === genre ? " selected" : "") + ">" + esc(T(g)) + "</option>"; }).join("") + "</select></label>" : "")
-      + (show.length ? '<div class="grid">' + show.map(tile).join("") + "</div>" : '<p class="quiet">' + T("Hier ist noch nichts.") + '</p>');
+    var tab = view.tab[key] || "", genre = view.genre[key] || "", sort = sortKey();
+    if (genre && genresOf(items).indexOf(genre) < 0) genre = view.genre[key] = "";
+    var show = items.filter(function (i) { return (!tab || i.state === tab) && (!genre || i.genres.indexOf(genre) >= 0); }).sort(SORTS[sort][1]);
+    function off(what, text, lang) { return '<button type="button" class="chip off"' + (lang || "") + ' data-do="unfilter" data-id="' + esc(key) + '" data-v="' + what + '" aria-label="' + esc(T("{0} abwählen", text)) + '">' + esc(text) + icon("close") + "</button>"; }
+    return (tab || genre || sort !== "new" ? '<div class="chips active">' + (tab ? off("tab", T(tab), EN) : "") + (genre ? off("genre", T(genre)) : "") + (sort !== "new" ? off("sort", T(SORTS[sort][0])) : "") + "</div>" : "")
+      + (show.length ? pref.rows ? '<div class="rows">' + show.map(line).join("") + "</div>" : '<div class="grid">' + show.map(cell).join("") + "</div>" : '<p class="quiet">' + T("Hier ist noch nichts.") + '</p>');
   }
-  function kindTiles() { // je Kategorie das Bild von Platz 1, sonst das vom neuesten Titel
-    function a(to, name, pic) { return '<a href="' + link(to) + '">' + pic + "<strong>" + name + "</strong>" + icon("right") + "</a>"; }
-    return '<div class="kindtiles"><a class="favs" href="' + link("favoriten") + '"><span class="blank">' + icon("heart") + "</span><strong>" + T("Favoriten") + "</strong>" + icon("right") + "</a>" + KINDS.map(function (k) {
-      var o = Store.ranked(k)[0] || Store.all().filter(function (i) { return i.kind === k; }).sort(newest)[0];
-      return a("k/" + k, T(MANY[k]), o ? cover(o, "tiny") : '<span class="blank">' + icon(k) + "</span>");
-    }).join("") + (demo ? "" : a("personen", T("Personen"), '<span class="blank">' + icon("Person") + "</span>")) + "</div>";
+  function cell(o) { // Kachel mit Haken für alles, was gerade läuft
+    var fast = o.state === "In-progress" && !through(o) && DID[o.kind];
+    return '<div class="cell"><a class="tile" href="' + link("t/" + o.id) + '"><div class="art">' + cover(o) + badge(o) + "</div><strong>" + favMark(o) + esc(o.title) + '</strong><span><i class="pc">' + (o.year ? esc(o.year) + ", " : "") + "</i><i" + EN + ">" + T(o.state) + "</i></span></a>"
+      + (fast ? '<button type="button" class="round" data-do="step" data-id="' + o.id + '" data-v="1" aria-label="' + esc(o.title + ": " + T(fast)) + '">' + icon("check") + "</button>" : "") + "</div>";
   }
-  function kindsRow() {
-    return '<div class="kinds">' + KINDS.map(function (k) { return '<a href="' + link("k/" + k) + '">' + icon(k) + T(MANY[k]) + "</a>"; }).join("") + (demo ? "" : '<a href="' + link("personen") + '">' + icon("Person") + T("Personen") + "</a>") + "</div>";
+  function filterSheet(key) {
+    var items = key.indexOf("l/") === 0 ? Store.inList(Store.list(key.slice(2)) || { items: [] }) : key === "alle" ? Store.all() : Store.all().filter(function (i) { return i.kind === key; }), all = genresOf(items);
+    function group(name, what, now, list) {
+      return "<h3>" + name + '</h3><div class="chips" role="group" aria-label="' + name + '">' + list.map(function (x) {
+        return '<button type="button" class="chip"' + (what === "tab" && x[0] ? EN : "") + ' aria-pressed="' + (now === x[0]) + '" data-do="pick-filter" data-id="' + what + '" data-v="' + esc(x[0]) + '">' + esc(x[1]) + (x[2] === undefined ? "" : ' <small>' + x[2] + "</small>") + "</button>";
+      }).join("") + "</div>";
+    }
+    return group(T("Status"), "tab", view.tab[key] || "", [["", T("Alle"), items.length]].concat(STATES.map(function (s) { return [s, T(s), items.filter(function (i) { return i.state === s; }).length]; })))
+      + group(T("Sortieren"), "sort", sortKey(), Object.keys(SORTS).map(function (k) { return [k, T(SORTS[k][0])]; }))
+      + (all.length ? group(T("Genre"), "genre", view.genre[key] || "", [["", T("Alle")]].concat(all.map(function (g) { return [g, T(g)]; }))) : "");
   }
-  function pageAll() { return top() + "<h1>" + T("Alle Medien") + "</h1>" + kindsRow() + shelf("alle", Store.all()); }
+  // Ansicht und Sortierung merkt sich das Gerät, sie gelten für alle Listen.
+  var pref = { rows: false, sort: "new" };
+  try { pref = Object.assign(pref, JSON.parse(localStorage.getItem("media-manager-liste"))); } catch (e) { /* dann wie immer */ }
+  function keepPref() { try { localStorage.setItem("media-manager-liste", JSON.stringify(pref)); } catch (e) { /* gilt bis zum Schließen */ } }
+  function byTitle(a, b) { return a.title.localeCompare(b.title, LANG); }
+  var SORTS = { "new": ["Neu", newest], rating: ["Bewertung", function (a, b) { return b.rating - a.rating || byTitle(a, b); }],
+    year: ["Jahr", function (a, b) { return (parseInt(b.year, 10) || 0) - (parseInt(a.year, 10) || 0) || byTitle(a, b); }], az: ["A–Z", byTitle] };
+  function line(o) {
+    return '<a class="hit" href="' + link("t/" + o.id) + '">' + cover(o, "tiny") + "<div><strong>" + favMark(o) + esc(o.title) + "</strong><span>" + info(o) + "</span></div>" + badge(o) + "</a>";
+  }
+  function kindTiles() {
+    function a(to, name, ic, n, cls) { return '<a class="' + cls + '" href="' + link(to) + '"><u>' + icon(ic) + "</u><strong>" + name + "</strong>" + (n ? '<small aria-hidden="true">' + n + '</small><i class="hidden">, ' + amount(n, "Titel", "Titel") + "</i>" : "") + "</a>"; }
+    var all = Store.all();
+    return '<div class="kindtiles">' + KINDS.map(function (k) { return a("k/" + k, T(MANY[k]), k, all.filter(function (i) { return i.kind === k; }).length, "k-" + k); }).join("")
+      + a("favoriten", T("Favoriten"), "heart", all.filter(function (i) { return i.fav; }).length, "k-fav") + "</div>";
+  }
+  function backButton() { return '<button type="button" class="back" data-do="back">' + icon("back") + T("Zurück") + "</button>"; }
+  function kindsRow(now) { // nur auf dem Handy, sonst steht das in der Leiste
+    function a(to, name, on) { return '<a href="' + link(to) + '"' + (on ? ' aria-current="page"' : "") + ">" + name + "</a>"; }
+    return '<div class="kinds swipe mob" data-swipe="kinds">' + a("alle", T("Alle"), !now) + KINDS.map(function (k) { return a("k/" + k, T(MANY[k]), k === now); }).join("") + "</div>";
+  }
+  function pageAll() {
+    var all = Store.all();
+    return head(T("Alle Medien"), amount(all.length, "Titel", "Titel"), listTools("alle"), true) + kindsRow() + (all.length ? shelf("alle", all) : empty(T("Noch keine Titel"), T("Unter „Titel hinzufügen“ kannst du suchen oder in beliebten Titeln stöbern.")));
+  }
   function pageKind(kind) {
     var items = Store.all().filter(function (i) { return i.kind === kind; }), best = Store.ranked(kind);
-    if (!items.length) return "<h1>" + T(MANY[kind]) + "</h1>" + empty(T("Noch nichts hier"), T("Unter „Titel hinzufügen“ kannst du suchen oder in beliebten Titeln stöbern."));
+    if (!items.length) return head(T(MANY[kind])) + kindsRow(kind) + empty(T("Noch nichts hier"), T("Unter „Titel hinzufügen“ kannst du suchen oder in beliebten Titeln stöbern."));
     var sorting = view.sorting === kind;
-    return "<h1>" + T(MANY[kind]) + '</h1><div class="split"><h2>' + T("Rangliste") + "</h2>" + (best.length ? '<button type="button" class="more" data-do="sorting" data-v="' + kind + '" aria-label="' + T(sorting ? "Fertig" : "Bearbeiten") + ", " + T("Rangliste") + '">' + T(sorting ? "Fertig" : "Bearbeiten") + "</button>" : "") + "</div>"
-      + (best.length ? ranking(kind, best, sorting) : '<p class="quiet">' + T("Noch leer. Nimm hier deinen ersten Titel auf.") + "</p>") + (sorting || !best.length ? rankPick(items) : "") + shelf(kind, items);
+    return head(T(MANY[kind]), amount(items.length, "Titel", "Titel"), listTools(kind), true) + kindsRow(kind) + '<div class="split"><h2>' + T("Rangliste") + "</h2>" + (best.length ? '<button type="button" class="more" data-do="sorting" data-v="' + kind + '" aria-label="' + T(sorting ? "Fertig" : "Bearbeiten") + ", " + T("Rangliste") + '">' + T(sorting ? "Fertig" : "Bearbeiten") + "</button>" : "") + "</div>"
+      + (best.length ? ranking(kind, best, sorting) : '<p class="quiet">' + T("Noch leer. Nimm hier deinen ersten Titel auf.") + "</p>") + (sorting || !best.length ? rankPick(items) : "") + "<h2>" + T("Alle Titel") + "</h2>" + shelf(kind, items);
   }
   function placeOf(o) { return '<input type="number" inputmode="numeric" min="1" max="50" class="place" aria-label="' + esc(T("Platz von {0}", o.title)) + '" data-change="place" data-id="' + o.id + '" value="' + o.rank + '">'; }
   function rankPick(items) { // Titel gleich hier auf einen Platz setzen, ohne ihn erst zu öffnen
@@ -153,13 +325,16 @@
       + free.map(function (i) { return '<option value="' + i.id + '">' + esc(i.title) + "</option>"; }).join("") + '</select></label><label class="at">' + T("Auf Platz") + '<input type="number" inputmode="numeric" min="1" max="50" name="place" value="' + (Store.freeRank(items[0].kind) || 50)
       + '"></label><button class="plain">' + icon("plus") + T("Aufnehmen") + "</button></form>" : "";
   }
-  function rankLine(o) { // auf der Titelseite, getrennt vom Herz
-    return '<div class="rankline">' + (o.rank ? '<label>' + icon("trophy") + T("Platz") + " " + placeOf(o) + '</label><a class="more" href="' + link("k/" + o.kind) + '">' + T("Zur Rangliste") + '</a><button type="button" class="more quietly" data-do="ranked" data-id="' + o.id + '" aria-label="' + T("Entfernen") + ", " + T("Rangliste") + '">' + T("Entfernen") + "</button>"
-      : '<button type="button" class="plain" data-do="ranked" data-id="' + o.id + '">' + icon("trophy") + T("In die Rangliste") + "</button>") + "</div>";
+  function rankButton(o) { // auf der Titelseite, getrennt vom Herz
+    return o.rank ? '<a class="plain" href="' + link("k/" + o.kind) + '" aria-label="' + T("Platz {0} in der Rangliste", o.rank) + '">' + icon("trophy") + T("Rangliste") + "</a>"
+      : '<button type="button" class="plain" data-do="ranked" data-id="' + o.id + '" aria-label="' + T("In die Rangliste") + '">' + icon("trophy") + T("Rangliste") + "</button>";
+  }
+  function rankLine(o) {
+    return o.rank ? '<div class="rankline"><label>' + T("Platz") + " " + placeOf(o) + '</label><button type="button" class="more quietly" data-do="ranked" data-id="' + o.id + '" aria-label="' + T("Entfernen") + ", " + T("Rangliste") + '">' + T("Entfernen") + "</button></div>" : "";
   }
   function pageFavorites() {
     var all = Store.all().filter(function (i) { return i.fav; }).sort(newest), who = demo ? [] : Store.people();
-    return "<h1>" + T("Favoriten") + "</h1>" + (all.length ? KINDS.map(function (k) {
+    return backButton() + head(T("Favoriten")) + (all.length ? KINDS.map(function (k) {
       var mine = all.filter(function (i) { return i.kind === k; });
       return mine.length ? "<h2>" + T(MANY[k]) + '</h2><div class="grid">' + mine.map(tile).join("") + "</div>" : "";
     }).join("") : '<p class="quiet">' + T("Tippe bei einem Titel oben rechts auf das Herz, dann steht er hier.") + "</p>") + (who.length ? "<h2>" + T("Personen") + "</h2>" + faces(who) : "");
@@ -167,39 +342,45 @@
   // Erst 5 Titel, aufgeklappt alle. Jeder Titel hat einen festen Platz von 1 bis 50, dazwischen darf etwas frei bleiben.
   // Zum Ansehen stehen nur Zahlen da. Felder und Pfeile kommen erst mit „Bearbeiten“.
   function ranking(kind, best, sorting) {
-    var all = view.ranks[kind], show = all ? best : best.slice(0, 5), last = 0;
+    var all = view.ranks[kind] || sorting, show = all ? best : best.slice(0, 5), last = 0;
     return '<ol class="rank' + (sorting ? " sorting" : "") + '">' + show.map(function (o) {
       var podium = !sorting && o.rank <= 3, html = "";
       for (var free = last + 1; !sorting && free <= 3 && free < o.rank; free++) html += '<li class="podium p' + free + ' open">' + T("Platz {0} ist frei", free) + "</li>";
       last = o.rank;
-      return html + '<li data-flip="' + o.id + '"' + (podium ? ' class="podium p' + o.rank + '"' : "") + ">" + (sorting ? placeOf(o) : "") + '<a href="' + link("t/" + o.id) + '">' + (podium || sorting ? "" : '<b class="nr">' + o.rank + "</b> ") + cover(o, "tiny")
+      return html + '<li data-flip="' + o.id + '"' + (podium ? ' class="podium p' + o.rank + '"' : "") + ">" + (sorting ? '<span class="grip" data-grip="' + o.id + '" aria-hidden="true">' + icon("grip") + "</span>" + placeOf(o) : "") + '<a href="' + link("t/" + o.id) + '">' + (podium || sorting ? "" : '<b class="nr">' + o.rank + "</b> ") + cover(o, "tiny")
         + "<strong>" + (podium ? "<b>" + o.rank + "</b> " : "") + esc(o.title) + "</strong></a>"
         + (sorting ? '<div class="moves"><button type="button" class="round" aria-label="' + esc(T("{0} höher", o.title)) + '" data-do="rank" data-v="-1" data-id="' + o.id + '"' + (o.rank > 1 ? "" : " disabled") + ">" + icon("up") + "</button>"
         + '<button type="button" class="round" aria-label="' + esc(T("{0} tiefer", o.title)) + '" data-do="rank" data-v="1" data-id="' + o.id + '"' + (o.rank < 50 ? "" : " disabled") + ">" + icon("down") + "</button></div>" : "") + "</li>";
-    }).join("") + "</ol>" + (best.length > 5 ? '<button type="button" class="more all ranks" aria-expanded="' + !!all + '" data-do="ranks" data-v="' + kind + '">' + (all ? T("Nur die ersten 5 zeigen") : T("Alle {0} Titel zeigen", best.length)) + icon(all ? "up" : "down") + "</button>" : "");
+    }).join("") + "</ol>" + (best.length > 5 && !sorting ? '<button type="button" class="more all ranks" aria-expanded="' + !!all + '" data-do="ranks" data-v="' + kind + '">' + (all ? T("Nur die ersten 5 zeigen") : T("Alle {0} Titel zeigen", best.length)) + icon(all ? "up" : "down") + "</button>" : "");
   }
   function pageTitle(id) {
     var o = Store.get(id);
     if (!o) return empty(T("Diesen Titel gibt es nicht mehr"), T("Er wurde vielleicht gelöscht."));
-    var stars = "";
-    for (var n = 1; n <= 10; n++) stars += '<button type="button" class="' + (n <= o.rating ? "on" : "") + '" aria-label="' + T(n === o.rating ? "Bewertung löschen, jetzt {0} von 10" : "{0} von 10", n) + '" aria-pressed="' + (n === o.rating) + '" data-do="rate" data-id="' + id + '" data-v="' + n + '">' + icon("star") + "</button>";
-    return '<div class="one"><div class="hero"><div class="glow" aria-hidden="true">' + cover(o, "behind") + '</div><button type="button" class="back" data-do="back">' + icon("back") + T("Zurück") + '</button>' + heart(o.fav, "fav", id) + '<div class="head">' + cover(o, "mid") + "<div><h1>" + esc(o.title) + "</h1><p>" + info(o)
-      + (size(o) ? "<br>" + size(o) : "") + (RUN[o.run] ? "<br>" + T(RUN[o.run]) : "") + (o.minutes ? "<br>" + T("{0} Minuten", o.minutes) : "") + (o.by ? "<br>" + esc(o.by) : "") + (o.genres.length ? "<br>" + esc(o.genres.map(T1).join(", ")) : "") + "</p></div></div></div>"
-      + rankLine(o) + trailer(o) + '<h2 class="sub">' + T("Status") + '</h2><div class="seg" role="group" aria-label="' + T("Status") + '">' + STATES.map(function (s) { return '<button type="button"' + EN + ' aria-pressed="' + (s === o.state) + '" data-do="state" data-id="' + id + '" data-v="' + s + '">' + T(s) + "</button>"; }).join("") + "</div>"
+    var next = nextUp(o), shop = !demo && window.Coverquellen ? Coverquellen.shop(o) : "", facts = [info(o), size(o), o.minutes ? T("{0} Minuten", o.minutes) : "", RUN[o.run] ? T(RUN[o.run]) : ""].filter(Boolean).join(", ");
+    return '<div class="one"><div class="mini"><button type="button" class="round" data-do="back" aria-label="' + T("Zurück") + '">' + icon("back") + "</button>" + cover(o, "tiny") + '<strong aria-hidden="true">' + esc(o.title) + "</strong></div>"
+      + '<div class="hero"><div class="glow" aria-hidden="true">' + cover(o, "behind") + "</div>" + backButton() + heart(o.fav, "fav", id) + '<div class="head">' + cover(o, "big") + '<div class="about"><h1>' + esc(o.title) + "</h1><p>" + facts + (o.by ? "<br>" + esc(o.by) : "") + (o.genres.length ? "<br>" + esc(o.genres.map(T1).join(", ")) : "") + "</p></div></div></div>"
+      + '<div class="duo">' + rankButton(o) + trailer(o) + listButton(o) + "</div>" + rankLine(o) + '<h2 class="hidden">' + T("Status") + "</h2>" + statusRow(o)
       + (UNIT[o.kind] ? "<h2 class=\"sub\">" + T("Fortschritt") + "</h2><div class=\"steps\">"
         + '<button type="button" class="round" aria-label="' + T("Eins zurück") + '" data-do="step" data-id="' + id + '" data-v="-1">' + icon("minus") + "</button><label>" + T(UNIT[o.kind])
         + ' <input type="number" inputmode="numeric" min="0" value="' + o.now + '" data-change="now" data-id="' + id + '">' + (o.total ? " " + T("von {0}", o.total) : "") + "</label>"
-        + '<button type="button" class="round" aria-label="' + T("Eins weiter") + '" data-do="step" data-id="' + id + '" data-v="1">' + icon("plus") + "</button></div>" + bar(o) : "")
+        + '<button type="button" class="round" aria-label="' + T("Eins weiter") + '" data-do="step" data-id="' + id + '" data-v="1">' + icon("plus") + "</button></div>" + bar(o) + (next ? '<p class="next"><span>' + T("Als Nächstes: {0}", episodeName(next)) + "</span>" + (next.title ? '<strong lang="en">' + esc(next.title) + "</strong>" : "") + "</p>" : "") : "")
       + shots(o) + '<div id="episodes">' + episodeBox(o) + "</div>"
-      + "<h2 class=\"sub\">" + (o.rating ? T("Bewertung: {0} von 10", o.rating) : T("Bewertung")) + '</h2><div class="stars" role="group" aria-label="' + T("Bewertung") + '">' + stars + "</div>"
+      + "<h2 class=\"sub\" id=\"rated\">" + (o.rating ? T("Bewertung: {0} von 10", o.rating) : T("Bewertung")) + '</h2>' + starRow(o)
       + (o.state === "Completed" ? '<h2 class="sub"><label for="done">' + T("Beendet am") + '</label></h2><input type="date" id="done" value="' + o.done + '" data-change="done" data-id="' + id + '">' : "")
       + '<h2 class="sub"><label for="note">' + T("Notiz") + '</label></h2><textarea id="note" rows="3" placeholder="' + T("Notiz schreiben") + '" data-type="note" data-id="' + id + '">' + esc(o.note) + "</textarea>"
       + '<div id="dates">' + datesBox(o) + "</div>"
       + '<div id="cast">' + castBox(o) + "</div>"
       + '<div id="info">' + infoBox(o) + "</div>"
+      + (shop ? '<p><a class="more" href="' + esc(shop) + '" target="_blank" rel="noopener noreferrer">' + icon("link") + T("Bei Apple Books ansehen") + "</a></p>" : "")
       + (o.link ? '<p><a class="more" href="' + esc(o.link) + '" target="_blank" rel="noopener noreferrer">' + icon("link") + T("Seite zum Titel öffnen") + "</a></p>" : "")
       + '<details><summary>' + T("Angaben ändern") + '</summary><form data-form="edit" data-id="' + id + '">' + fields(o) + '<button class="primary">' + T("Speichern") + '</button></form></details>'
       + '<button type="button" class="danger" data-do="remove" data-id="' + id + '">' + icon("trash") + T("Titel löschen") + "</button></div>";
+  }
+
+  function statusRow(o) { // die Markierung gleitet beim Wechsel, siehe before()
+    return '<div class="seg slide" role="group" aria-label="' + T("Status") + '"><i data-slide="' + o.id + '" style="transform:translateX(' + STATES.indexOf(o.state) * 100 + '%)"></i>' + STATES.map(function (s) {
+      return '<button type="button"' + EN + ' aria-pressed="' + (s === o.state) + '" data-do="state" data-id="' + o.id + '" data-v="' + s + '">' + T(s) + "</button>";
+    }).join("") + "</div>";
   }
 
   // ---------- Trailer und Bilder ----------
@@ -207,7 +388,7 @@
   function trailer(o) {
     if (["Film", "Serie", "Anime", "Spiel"].indexOf(o.kind) < 0) return "";
     var words = [o.title, String(o.year).slice(0, 4), o.kind === "Film" ? "" : T(o.kind), T("Trailer Deutsch")].filter(Boolean).join(" ");
-    return '<p class="trailer"><a class="plain" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/results?search_query=' + encodeURIComponent(words) + '">' + icon("play") + T("Trailer auf YouTube") + "</a></p>";
+    return '<a class="plain" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/results?search_query=' + encodeURIComponent(words) + '">' + icon("play") + T("Trailer") + '<i class="hidden"> ' + T("Trailer auf YouTube") + "</i></a>";
   }
   // Szenenbilder gibt es bei TVmaze je Folge. Damit nichts verraten wird, nur aus gesehenen Folgen, sonst aus den ersten drei.
   function shots(o) {
@@ -245,6 +426,7 @@
     if (got.wait) return head + '<p class="quiet">' + T("Wird geladen…") + '</p>';
     if (got.error) return head + '<p class="quiet">' + T("Die Folgen lassen sich gerade nicht laden.") + ' <button type="button" class="more" data-do="episodes" data-id="' + o.id + '">' + T("Noch einmal versuchen") + '</button></p>';
     if (!got.list.length) return "";
+    if (!unfold[o.id]) fold = unfold[o.id] = { season: got.list[Math.min(o.now, got.list.length - 1)].season }; // die Staffel mit der nächsten Folge
     var can = o.total === got.list.length, today = Store.today(); // sonst passt der Fortschritt nicht zu dieser Zählung
     return head + '<div class="seasons">' + inSeasons(got.list).map(function (s) {
       var seen = Math.max(0, Math.min(o.now - s.from, s.list.length)), on = fold.season === s.season, end = s.from + s.list.length;
@@ -261,6 +443,13 @@
           }).join("") + "</ol>" : "") + "</section>";
     }).join("") + '</div><p class="quiet source">' + T("Folgen: {0}, Lizenz {1}", out(got.link, "TVmaze"), BYSA) + "</p>";
   }
+  function learn(id, r) { // was die Folgenliste über den Titel verrät
+    var now = Store.get(id), all = r.list.length;
+    if (!now || !all) return;
+    // Nur bei sicherer Zuordnung die gespeicherte Zahl berichtigen, sonst nur eine fehlende ergänzen.
+    Store.setInfo(id, Object.assign(r.sure ? { show: r.show, run: r.run } : {}, r.sure || !now.total ? { total: all, seasons: r.seasons, now: Math.min(now.now, all) } : {}, now.cover ? {} : { cover: r.cover || "" }, r.text && now.text.length < 80 ? { text: r.text } : {}));
+    keepEpisodes(id, r);
+  }
   function loadEpisodes(id, again) {
     var o = Store.get(id);
     if (!o || !hasEpisodes(o) || shows[id] && !again) return;
@@ -270,15 +459,8 @@
     shows[id] = { wait: true };
     document.getElementById("episodes").innerHTML = episodeBox(o);
     Sources.episodes(o).then(function (r) {
-      var now = Store.get(id), all = r.list.length;
       shows[id] = r;
-      if (!now || !all) return show();
-      // Nur bei sicherer Zuordnung die gespeicherte Zahl berichtigen, sonst nur eine fehlende ergänzen.
-      Store.setInfo(id, Object.assign(r.sure ? { show: r.show, run: r.run } : {}, r.sure || !now.total ? { total: all, seasons: r.seasons, now: Math.min(now.now, all) } : {}, now.cover ? {} : { cover: r.cover || "" }, r.text && now.text.length < 80 ? { text: r.text } : {}));
-      if (!unfold[id]) { // die Staffel mit der nächsten Folge aufklappen
-        var next = r.list[Math.min(now.now, all - 1)];
-        unfold[id] = { season: next.season };
-      }
+      learn(id, r);
       show();
     }, function () { shows[id] = { error: true }; show(); });
   }
@@ -448,11 +630,13 @@
     if (pick) pick.focus({ preventScroll: true });
   }
   // ---------- Hinzufügen und Stöbern ----------
-  function pageAdd() {
-    return '<h1>' + T("Titel hinzufügen") + '</h1><label class="search">' + icon("search") + '<input type="search" id="q" placeholder="' + T("Titel oder Person suchen") + '" aria-label="' + T("Titel oder Person suchen") + '" autocomplete="off" autocorrect="off" enterkeyhint="search" value="' + esc(view.q) + '"></label>'
-      + (demo || !window.Scanner ? "" : '<button type="button" class="plain scan" data-do="scan">' + icon("barcode") + T("ISBN scannen") + "</button>")
-      + '<div class="chips">' + chip(T("Alle"), !view.kind, "kind", "") + KINDS.map(function (k) { return chip(T(MANY[k]), view.kind === k, "kind", k); }).join("") + '</div><div id="hits"></div>'
-      + '<details class="hand"' + (view.kind === "Spiel" ? " open" : "") + '><summary>' + T("Von Hand eintragen") + '</summary><form data-form="new">' + fields({ title: view.q, kind: view.kind || "Film" }) + '<button class="primary">' + T("Zur Watchlist hinzufügen") + '</button></form></details>';
+  function pageAdd() { // drei Wege: suchen, scannen, selbst eintragen
+    var hand = view.way === "hand";
+    function way(on, act, v, ic, text) { return '<button type="button" ' + (act === "way" ? 'aria-pressed="' + on + '" ' : "") + 'data-do="' + act + '" data-v="' + v + '">' + icon(ic) + "<span>" + text + "</span></button>"; }
+    return '<h1>' + T("Titel hinzufügen") + '</h1><div class="ways">' + way(!hand, "way", "", "search", T("Suchen")) + (demo || !window.Scanner ? "" : way(false, "scan", "", "barcode", T("ISBN scannen"))) + way(hand, "way", "hand", "pen", T("Von Hand eintragen")) + "</div>"
+      + (hand ? '<form class="hand" data-form="new">' + fields({ title: view.q, kind: view.kind || "Film" }) + '<button class="primary">' + T("Zur Watchlist hinzufügen") + "</button></form>"
+        : '<label class="search">' + icon("search") + '<input type="search" id="q" placeholder="' + T("Titel oder Person suchen") + '" aria-label="' + T("Titel oder Person suchen") + '" autocomplete="off" autocorrect="off" enterkeyhint="search" value="' + esc(view.q) + '"></label>'
+          + '<div class="chips swipe" data-swipe="find">' + chip(T("Alle"), !view.kind, "kind", "") + KINDS.map(function (k) { return chip(T(MANY[k]), view.kind === k, "kind", k); }).join("") + '</div><div id="hits"></div>');
   }
   function ghosts(n) {
     var one = '<div class="ghost"><i></i><div><u></u><u></u></div></div>', all = "";
@@ -617,7 +801,38 @@
     if ((u.kind || u.year) && !/^\d{13}$/.test(q)) note = '<p class="quiet meant">' + (u.kind && !view.kind ? T("Suche nach „{1}“ in der Kategorie {0}.", T(MANY[u.kind]), esc(q)) : T("Suche nach „{0}“ aus {1}.", esc(q), u.year)) + ' <button type="button" class="more" data-do="literal">' + T("Genau so suchen") + "</button></p>";
     if (ready && !fits && typo[q] && typo[q].length) note += '<div class="meant"><p class="quiet">' + T("Meintest du:") + '</p><div class="chips">' + typo[q].map(function (t) { return chip(esc(t), false, "meant", esc(t)); }).join("") + "</div></div>";
     if (q && !rows.some(function (x) { return x.r.wait; })) say(amount(rows.reduce(function (n, x) { return n + x.all.length; }, best.length), "Treffer", "Treffer"));
+    if (view.scanned && view.scanned === q && rows[0] && !rows[0].r.wait) shelve(rows[0].all.concat(best)[0]);
     box.innerHTML = note + (parts || (who && who.wait ? ghosts(2) : /data-do="meant"/.test(note) ? "" : none)); // nach einer Person wird noch gesucht
+  }
+  // Gescanntes Buch: Beim ersten Treffer kommt es gleich auf die Watchlist, „Rückgängig“ nimmt es wieder heraus.
+  function shelve(h) {
+    var code = view.scanned;
+    view.scanned = "";
+    if (!h) return;
+    if (saved(h)) return toast(T("{0} steht schon in deinem Regal.", h.title), T("Öffnen"), function () { open(saved(h).id); });
+    setTimeout(function () {
+      var b = path() === "neu" && view.q === code && $main.querySelector('[data-do="add"][data-v="' + h.src + '"]');
+      if (b) actions.add(b, null, h.src, true);
+    }, 0);
+  }
+  // Das Cover fliegt in einem Bogen in die Leiste zu „Alle Medien“, gescannte Bücher aus der Bildmitte.
+  function fly(from, middle) {
+    var to = $nav.querySelector('a[href="' + link("alle") + '"] .i'), a, b, e, w = 120;
+    if (calmly() || !from || !to) return;
+    a = from.getBoundingClientRect(); b = to.getBoundingClientRect();
+    if (middle) a = { left: window.innerWidth / 2 - w / 2, top: window.innerHeight * .28, width: w };
+    e = document.createElement("div");
+    e.className = "flying";
+    e.setAttribute("aria-hidden", "true");
+    e.style.cssText = "left:" + a.left + "px;top:" + a.top + "px;width:" + a.width + "px";
+    e.appendChild(from.cloneNode(true)).className = from.className.replace("tiny", "");
+    document.body.appendChild(e);
+    var x = b.left + b.width / 2 - a.left - a.width / 2, y = b.top + b.height / 2 - a.top - a.width * .75;
+    e.animate([{ transform: middle ? "scale(.8)" : "none", opacity: middle ? 0 : 1 }, { transform: "translate(" + x * .2 + "px," + (middle ? 0 : -30) + "px) scale(1.06)", opacity: 1, offset: .35 }, { transform: "translate(" + x + "px," + y + "px) scale(.12)", opacity: .3 }], { duration: middle ? 600 : 460, easing: "cubic-bezier(.5,0,.3,1)" }).onfinish = function () {
+      document.body.removeChild(e);
+      to = $nav.querySelector('a[href="' + link("alle") + '"] .i');
+      if (to) to.animate([{ transform: "none" }, { transform: "scale(1.3)", offset: .4 }, { transform: "none" }], { duration: 240, easing: "ease-out" });
+    };
   }
   function hit(h) {
     var have = saved(h);
@@ -673,7 +888,7 @@
     }).slice(0, 24);
   }
   function pagePeople() {
-    return '<h1>' + T("Personen") + '</h1><label class="search">' + icon("search") + '<input type="search" id="who" placeholder="' + T("Person suchen") + '" aria-label="' + T("Person suchen") + '" autocomplete="off" autocorrect="off" enterkeyhint="search" value="' + esc(view.who || "") + '"></label><div id="people"></div>';
+    return backButton() + '<h1>' + T("Personen") + '</h1><label class="search">' + icon("search") + '<input type="search" id="who" placeholder="' + T("Person suchen") + '" aria-label="' + T("Person suchen") + '" autocomplete="off" autocorrect="off" enterkeyhint="search" value="' + esc(view.who || "") + '"></label><div id="people"></div>';
   }
   function faces(all) { return '<div class="faces">' + all.map(face).join("") + "</div>"; }
   function drawPeople() {
@@ -744,7 +959,7 @@
 
   // ---------- Neues ----------
   // Zu eigenen Serien merkt sich die App letzte und nächste Folge, zu eigenen Filmen den Start.
-  var NEWS = "media-manager-neues", news = { own: {}, air: {}, films: null };
+  var NEWS = "media-manager-neues", news = { own: {} };
   try { news.own = JSON.parse(localStorage.getItem(NEWS)) || {}; } catch (e) { /* dann eben neu laden */ }
   function shift(days) { // Tag von heute aus, als 2026-12-27
     var d = new Date();
@@ -764,7 +979,7 @@
   function ownNews() { // [{ o, date, text }], nach Datum
     var out = [];
     Store.all().filter(follows).forEach(function (o) {
-      ((news.own[o.id] || {}).list || []).forEach(function (e) { if (e.date) out.push({ o: o, date: e.date, text: o.kind === "Film" ? T(e.german ? "Filmstart in Deutschland" : "Premiere") : o.kind === "Manga" ? chapters(e) : part(e) }); });
+      ((news.own[o.id] || {}).list || []).forEach(function (e) { if (e.date) out.push({ o: o, date: e.date, part: e.number ? "s" + e.season + "e" + e.number : "", text: o.kind === "Film" ? T(e.german ? "Filmstart in Deutschland" : "Premiere") : o.kind === "Manga" ? chapters(e) : part(e) }); });
     });
     return out.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   }
@@ -780,59 +995,196 @@
   function newsRow(n) {
     return '<a class="hit" href="' + link("t/" + n.o.id) + '">' + cover(n.o, "tiny") + "<div><strong>" + esc(n.o.title) + "</strong><span>" + esc(n.text) + "</span></div>" + (n.date ? "<b class=\"when\">" + when(n.date) + "</b>" : "") + "</a>";
   }
-  function soonBox() { // kurze Fassung für die Startseite
-    var soon = ownNews().filter(function (n) { return n.date >= shift(-2) && n.date <= shift(14); }).slice(0, 3);
-    return soon.length ? '<h2>' + T("Neues") + '</h2><div class="hits">' + soon.map(newsRow).join("") + '</div><a class="more" href="' + link("neues") + '">' + T("Alle Neuigkeiten") + icon("right") + "</a>" : "";
+  function soonBox() { // das Nächste aus dem Kalender, für den Start
+    var now = fresh_().map(newsKey), soon = ownNews().filter(function (n) { return n.date >= shift(0) && n.o.kind !== "Manga" && now.indexOf(newsKey(n)) < 0; }).slice(0, 3);
+    return soon.length ? '<section class="area"><h2>' + T("Demnächst") + '</h2><div class="hits">' + soon.map(newsRow).join("") + '</div><a class="more" href="' + link("kalender") + '">' + T("Zum Kalender") + icon("right") + "</a></section>" : "";
+  }
+  // Was seit dem letzten Mal erschienen ist: neue Folgen, Kapitel und Filmstarts zu den eigenen Titeln.
+  var SEEN = "media-manager-gesehen", seen = null;
+  try { seen = JSON.parse(localStorage.getItem(SEEN)); } catch (e) { /* dann von vorn */ }
+  function newsKey(n) { return n.o.id + "|" + n.date + "|" + n.text; }
+  function outNow() { return demo ? [] : ownNews().filter(function (n) { return n.date <= shift(0) && n.date >= shift(-14); }).reverse(); }
+  function fresh_() { return seen ? outNow().filter(function (n) { return !seen.done[newsKey(n)]; }) : []; }
+  function mark(what) {
+    var next = {}, all = outNow();
+    if (!seen) seen = { done: {}, told: {} };
+    all.forEach(function (n) { var k = newsKey(n); if (what === "done" || seen[what][k]) next[k] = 1; });
+    if (what === "told") all.forEach(function (n) { next[newsKey(n)] = 1; });
+    seen[what] = next;
+    try { localStorage.setItem(SEEN, JSON.stringify(seen)); } catch (e) { /* nicht schlimm */ }
+    appBadge();
+  }
+  function freshBox() {
+    var all = fresh_();
+    return all.length ? '<section class="area new"><div class="split"><h2>' + T("Neu für dich") + '</h2><button type="button" class="more" data-do="noted">' + T("Verstanden") + '</button></div><div class="hits">' + all.slice(0, 3).map(newsRow).join("") + "</div>"
+      + (all.length > 3 ? '<a class="more" href="' + link("kalender") + '">' + T("Alle {0} ansehen", all.length) + icon("right") + "</a>" : "") + "</section>" : "";
+  }
+  // Mitteilungen kommen, wenn die App nachsieht. Dafür muss sie offen sein, auf dem Computer reicht im Hintergrund. Ganz geschlossen ginge es nur mit einem Server.
+  var TELL = "media-manager-meldungen";
+  function telling() { try { return localStorage.getItem(TELL) === "1" && window.Notification && Notification.permission === "granted"; } catch (e) { return false; } }
+  function appBadge() {
+    if (!navigator.setAppBadge) return;
+    var n = telling() ? fresh_().length : 0;
+    (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(function () {});
+  }
+  function tell() {
+    if (demo) return;
+    if (!seen) { if (Store.all().some(follows) && !Object.keys(news.own).length) return; mark("done"); mark("told"); return; } // beim ersten Mal nicht alles auf einmal melden
+    var all = fresh_().filter(function (n) { return !seen.told[newsKey(n)]; });
+    appBadge();
+    if (!all.length || !telling() || !navigator.serviceWorker) return;
+    mark("told");
+    navigator.serviceWorker.ready.then(function (sw) {
+      all.slice(0, 3).forEach(function (n) { sw.showNotification(n.o.title, { body: n.text, icon: "icon-192.png", tag: newsKey(n), data: "#" + (all.length > 1 ? "kalender" : "t-" + n.o.id) }); });
+      if (all.length > 3) sw.showNotification("Media Manager", { body: T("Und {0} weitere Neuigkeiten", all.length - 3), icon: "icon-192.png", tag: "mehr", data: "#kalender" });
+    }).catch(function () {});
+  }
+
+  function weekOf(day) { var p = day.split("-").map(Number), d = new Date(p[0], p[1] - 1, p[2]); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return iso(d); }
+  function iso(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function calendarTabs(now) { // auf dem Handy teilen sich beide Seiten einen Knopf in der Leiste
+    return demo ? "" : '<div class="seg pair mob">' + [["kalender", "Meine Termine"], ["neues", "Neuerscheinungen"]].map(function (x) { return '<a href="' + link(x[0]) + '"' + (x[0] === now ? ' aria-current="page"' : "") + ">" + T(x[1]) + "</a>"; }).join("") + "</div>";
+  }
+  // Kalender: kommende Folgen und Filmstarts der eigenen Titel, dazu was an einem Tag beendet wurde.
+  function dates() {
+    var at = {};
+    function put(day, n) { (at[day] = at[day] || []).push(n); }
+    ownNews().forEach(function (n) { put(n.date, n); });
+    Store.all().forEach(function (o) { if (o.state === "Completed" && o.done) put(o.done, { o: o, date: o.done, text: T("Beendet"), done: true }); });
+    return at;
+  }
+  function pageCalendar() {
+    var today = shift(0), month = view.month || today.slice(0, 7), p = month.split("-").map(Number), at = dates(), days = new Date(p[1] === 12 ? p[0] + 1 : p[0], p[1] % 12, 0).getDate(), skip = (new Date(p[0], p[1] - 1, 1).getDay() + 6) % 7, cells = "", names = "", pick = view.dayAt, soon, coming, manga = mangaNews();
+    function key(n) { return month + "-" + ("0" + n).slice(-2); }
+    if (!pick || pick.slice(0, 7) !== month) {
+      var mine = Object.keys(at).filter(function (d) { return d.slice(0, 7) === month; }).sort();
+      pick = month === today.slice(0, 7) ? at[today] ? today : mine.filter(function (d) { return d > today; })[0] || mine[mine.length - 1] || "" : mine[0] || "";
+    }
+    for (var w = 0; w < 7; w++) names += "<b>" + dateText("2024-01-0" + (w + 1), { weekday: "short" }).replace(".", "") + "</b>";
+    for (var s = 0; s < skip; s++) cells += "<i></i>";
+    for (var n = 1; n <= days; n++) {
+      var d = key(n), all = at[d], cls = "day" + (d === today ? " now" : "");
+      cells += all ? '<button type="button" class="' + cls + ' has" aria-pressed="' + (d === pick) + '" data-do="date" data-v="' + d + '" aria-label="' + esc(dateText(d, { weekday: "long", day: "numeric", month: "long" }) + ", " + amount(all.length, "Titel", "Titel")) + '">' + cover(all[0].o, "tiny") + "<span>" + n + "</span>"
+        + (all.length > 1 ? "<em>" + all.length + "</em>" : all[0].done ? "<em>" + icon("check") + "</em>" : "") + "</button>" : '<div class="' + cls + '"><span>' + n + "</span></div>";
+    }
+    coming = ownNews().filter(function (n) { return n.date >= today && n.o.kind !== "Manga"; });
+    soon = '<div class="month"><button type="button" class="round" data-do="month" data-v="-1" aria-label="' + T("Vorheriger Monat") + '">' + icon("back") + '</button><h2 aria-live="polite">' + dateText(month + "-01", { month: "long", year: "numeric" }) + '</h2><button type="button" class="round" data-do="month" data-v="1" aria-label="' + T("Nächster Monat") + '">' + icon("right") + "</button></div>";
+    return head(T("Kalender"), "", month === today.slice(0, 7) ? "" : '<button type="button" class="plain" data-do="month" data-v="0">' + T("Heute") + "</button>") + calendarTabs("kalender") + '<div class="two cal"><div>' + soon + '<div class="days">' + names.replace(/<b>/g, '<b aria-hidden="true">') + cells + "</div></div>"
+      + '<div class="area">' + (pick ? "<h2>" + dateText(pick, { weekday: "long", day: "numeric", month: "long" }) + '</h2><div class="hits">' + at[pick].map(function (n) { return newsRow({ o: n.o, text: n.text }); }).join("") + "</div>" : '<p class="quiet">' + T("In diesem Monat ist noch nichts eingetragen.") + "</p>") + "</div></div>"
+      + (coming.length ? "<h2>" + T("Kommt bald") + '</h2><div class="hits">' + coming.slice(0, 20).map(newsRow).join("") + '</div><button type="button" class="plain ics" data-do="ics">' + icon("calendar") + T("In den Kalender meines Geräts") + '</button><p class="quiet">' + T("Dein Gerät erinnert dich dann am Tag selbst, auch wenn die App zu ist.") + "</p>" : "")
+      + (manga.length ? "<h2>" + T("Neue Manga-Kapitel") + '</h2><div class="hits">' + manga.map(newsRow).join("") + "</div>" : "")
+      + (coming.length || manga.length || pick ? "" : '<p class="quiet">' + (news.busy ? T("Wird geladen…") : T("Zu deinen Serien, Anime, Manga und Filmen gibt es gerade nichts Neues.")) + "</p>")
+      + '<p class="quiet source">' + T("Folgen: {0}, Lizenz {1}. Filmstarts: Wikidata. Manga-Kapitel: {2}, sie haben vorher kein Datum.", out("https://www.tvmaze.com", "TVmaze"), BYSA, out("https://mangabaka.org", "MangaBaka")) + "</p>";
+  }
+  function icsText(list) { // Kalenderdatei mit Erinnerung um 9 Uhr am Tag selbst
+    function t(s) { return String(s).replace(/([\\;,])/g, "\\$1").replace(/\r?\n/g, " "); }
+    function fold(l) { for (var out = "", n = 0; n < l.length; n += 24) out += (n ? "\r\n " : "") + l.slice(n, n + 24); return out; } // höchstens 75 Bytes je Zeile
+    var stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, "");
+    return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Media Manager//DE", "CALSCALE:GREGORIAN"].concat(list.reduce(function (all, n) {
+      return all.concat("BEGIN:VEVENT", "UID:" + n.o.id + "-" + (n.part || "start") + "@media-manager", "DTSTAMP:" + stamp, "DTSTART;VALUE=DATE:" + n.date.replace(/-/g, ""), "SUMMARY:" + t(n.o.title + ": " + n.text), "TRANSP:TRANSPARENT",
+        "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + t(n.o.title), "TRIGGER:PT9H", "END:VALARM", "END:VEVENT");
+    }, []), "END:VCALENDAR", "").map(fold).join("\r\n");
+  }
+
+  // ---------- Neuerscheinungen ----------
+  // Je Art eine Reihe. Die Listen gelten zwölf Stunden, dann wird neu gefragt.
+  var NEUHEITEN = "media-manager-neuheiten", releases = {}, relBusy = {}, relFail = {};
+  try { releases = JSON.parse(localStorage.getItem(NEUHEITEN)) || {}; } catch (e) { /* neu laden */ }
+  Object.keys(releases).forEach(function (k) { view.hits["neu|" + k] = { list: releases[k].list }; });
+  var RELEASE = { Film: "Neu im Kino", Serie: "Serien diese Woche", Anime: "Anime diese Woche", Manga: "Neue Manga", Buch: "Neue Bücher", Podcast: "Neue Podcast-Folgen", Spiel: "Neue Spiele" };
+  function apple() { return window.Coverquellen && Coverquellen.state().apple; }
+  function byDate(a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }
+  function loadRelease(kind) {
+    var key = kind === "Anime" ? "Serie" : kind, r = releases[key];
+    if (demo || relBusy[key] === "wait" || Date.now() - (relFail[key] || 0) < 20000 || r && Date.now() - r.at < 432e5 || (key === "Buch" || key === "Podcast") && !apple()) return;
+    relBusy[key] = "wait";
+    function keep(list, done) {
+      releases[key] = { at: done ? Date.now() : 0, list: list.slice(0, 60).map(function (h) { return Object.assign({}, h, { text: String(h.text || "").slice(0, 600) }); }) };
+      view.hits["neu|" + key] = { list: releases[key].list };
+      if (done) { relBusy[key] = ""; try { localStorage.setItem(NEUHEITEN, JSON.stringify(releases)); } catch (e) { /* nicht schlimm */ } }
+      releasesChanged();
+    }
+    (key === "Film" ? Sources.cinema(shift(-35), shift(75)).then(function (l) { return l.sort(byDate); })
+      : key === "Serie" ? airWeek(keep)
+      : key === "Manga" ? Sources.newMangas(shift(-120))
+      : key === "Spiel" ? Sources.games(shift(-30), shift(60)).then(function (l) { return l.slice(0, 30).sort(byDate); })
+      : Sources.charts(key).then(function (l) { return l.filter(function (h) { return h.date >= shift(key === "Buch" ? -45 : -14); }); })
+    ).then(function (l) { keep(l, true); }, function () { relBusy[key] = "error"; relFail[key] = Date.now(); releasesChanged(); });
+  }
+  function airWeek(early) { // sieben Tage nacheinander, TVmaze erlaubt 20 Anfragen in 10 Sekunden
+    var seenShows = {}, all = [], n = 0, broken = 0;
+    function next() {
+      var day = shift(n);
+      return Sources.airing(day).then(function (r) {
+        r.Anime.concat(r.Serie).forEach(function (x) {
+          if (seenShows[x.hit.src]) return;
+          seenShows[x.hit.src] = 1;
+          all.push(Object.assign({}, x.hit, { date: day, weight: x.weight, extra: part({ season: x.season, number: x.number }) }));
+        });
+        all.sort(function (a, b) { return b.weight - a.weight; });
+      }, function () { broken++; }).then(function () {
+        if (++n === 7) { if (broken === 7) throw new Error("Keine Antwort"); return best(); }
+        if (all.length) early(best());
+        return new Promise(function (go) { setTimeout(go, 2100); }).then(next);
+      });
+    }
+    function best() { return ["Anime", "Serie"].reduce(function (l, k) { return l.concat(all.filter(function (h) { return h.kind === k; }).slice(0, 30)); }, []); }
+    return next();
+  }
+  function releaseList(kind) { return ((releases[kind === "Anime" ? "Serie" : kind] || {}).list || []).filter(function (h) { return h.kind === kind; }); }
+  function releaseText(h) {
+    return h.kind === "Film" || h.kind === "Spiel" ? (h.date > shift(1) ? T("ab {0}", when(h.date)) : h.date >= shift(-1) ? when(h.date) : T("seit {0}", when(h.date))) : h.kind === "Manga" ? T("seit {0}", dateText(h.date, { day: "numeric", month: "short" }))
+      : h.kind === "Buch" ? h.by : h.kind === "Podcast" ? T("Folge vom {0}", dateText(h.date, { day: "numeric", month: "short" })) : when(h.date) + ", " + h.extra;
+  }
+  function releaseCell(h) {
+    var have = saved(h), shop = !have && h.src.indexOf("apple:") === 0, open_ = have ? '<a class="tile" href="' + link("t/" + have.id) + '">' : shop ? '<a class="tile" target="_blank" rel="noopener noreferrer" href="' + esc(h.link) + '">' : '<div class="tile">';
+    return '<div class="cell">' + open_ + '<div class="art">' + cover(h) + "</div><strong>" + esc(h.title) + "</strong><span>" + esc(releaseText(h)) + "</span>" + (have || shop ? "</a>" : "</div>")
+      + (have ? '<span class="round on" aria-label="' + T("Gespeichert") + '" role="img">' + icon("check") + "</span>" : '<button type="button" class="round" aria-label="' + esc(T("{0} hinzufügen", h.title)) + '" data-do="add" data-v="' + esc(h.src) + '">' + icon("plus") + "</button>") + "</div>";
+  }
+  function weeks(all) { // Filmstarts nach Wochen, die laufende ist hervorgehoben
+    var out_ = [], now = weekOf(shift(0)), soon = weekOf(shift(7)), last = weekOf(shift(-7));
+    all.forEach(function (f) { var w = weekOf(f.date), at = out_[out_.length - 1]; if (!at || at.from !== w) out_.push(at = { from: w, list: [] }); at.list.push(f); });
+    return '<ol class="weeks">' + out_.map(function (w) {
+      return "<li" + (w.from === now ? ' class="now"' : "") + "><h3>" + (w.from === now ? T("Diese Woche") : w.from === soon ? T("Nächste Woche") : w.from === last ? T("Letzte Woche") : T("Woche ab {0}", dateText(w.from, { day: "numeric", month: "long" }))) + '</h3><div class="swipe covers" data-swipe="w' + w.from + '">' + w.list.map(releaseCell).join("") + "</div></li>";
+    }).join("") + "</ol>";
+  }
+  function cinemaRow() { // auf dem Start: was gerade läuft und als Nächstes kommt
+    var all = releaseList("Film"), today = shift(0), list = all.filter(function (f) { return f.date <= today; }).slice(-6).reverse().concat(all.filter(function (f) { return f.date > today; }).slice(0, 8));
+    return list.length ? '<div class="split full"><h2>' + T("Neu im Kino") + '</h2><a class="more" href="' + link("neues") + '">' + T("Alle Neuerscheinungen") + icon("right") + '</a></div><div class="swipe covers" data-swipe="cinema">' + list.map(releaseCell).join("") + "</div>" : "";
   }
   function pageNews() {
-    var day = shift(view.day || 0), manga = mangaNews(), own = ownNews().filter(function (n) { return n.o.kind !== "Manga"; }), old = own.filter(function (n) { return n.date < shift(0) && n.date >= shift(-14); }).reverse(), next = own.filter(function (n) { return n.date >= shift(0); });
-    var air = news.air[day] || { wait: true }, films = news.films || { wait: true }, today = shift(0);
-    var again = ' <button type="button" class="more" data-do="news-again">' + T("Noch einmal versuchen") + '</button></p>';
-    function airList(kind) {
-      return air[kind] && air[kind].length ? "<h3>" + T(MANY[kind]) + '</h3><div class="hits">' + air[kind].map(function (x) { return hit(Object.assign({}, x.hit, { extra: part(x) })); }).join("") + "</div>" : "";
-    }
-    function filmList(head, all) {
-      return all.length ? "<h3>" + head + '</h3><div class="hits">' + all.map(function (f) { return hit(Object.assign({}, f, { extra: when(f.date) })); }).join("") + "</div>" : "";
-    }
-    return "<h1>" + T("Neues") + "</h1><h2>" + T("Deine Titel") + "</h2>"
-      + (next.length ? '<h3>' + T("Kommt bald") + '</h3><div class="hits">' + next.slice(0, 20).map(newsRow).join("") + "</div>" : "")
-      + (old.length ? '<h3>' + T("Gerade erschienen") + '</h3><div class="hits">' + old.map(newsRow).join("") + "</div>" : "")
-      + (manga.length ? '<h3>' + T("Neue Manga-Kapitel") + '</h3><div class="hits">' + manga.map(newsRow).join("") + "</div>" : "")
-      + (next.length || old.length || manga.length ? "" : '<p class="quiet">' + (news.busy ? T("Wird geladen…") : T("Zu deinen Serien, Anime, Manga und Filmen gibt es gerade nichts Neues.")) + "</p>")
-      + '<h2>' + T("Läuft gerade") + '</h2><div class="chips">' + [["-1", "Gestern"], ["0", "Heute"], ["1", "Morgen"]].map(function (d) { return chip(T(d[1]), String(view.day || 0) === d[0], "day", d[0]); }).join("") + "</div>"
-      + (air.wait ? '<p class="quiet">' + T("Wird geladen…") + '</p>' : air.error ? '<p class="quiet">' + T("{0} lassen sich gerade nicht laden.", T("Die Sendungen")) + again : airList("Anime") + airList("Serie") || '<p class="quiet">' + T("An diesem Tag läuft nichts Bekanntes.") + '</p>')
-      + "<h2>" + T("Kinofilme") + "</h2>" + (films.wait ? '<p class="quiet">' + T("Wird geladen…") + '</p>' : films.error ? '<p class="quiet">' + T("{0} lassen sich gerade nicht laden.", T("Die Filme")) + again
-        : filmList(T("Neu im Kino"), films.list.filter(function (f) { return f.date <= today; }).reverse().slice(0, 12)) + filmList(T("Demnächst"), films.list.filter(function (f) { return f.date > today; }).slice(0, 14)))
-      + '<p class="quiet source">' + T("Folgen und Sendungen: {0}, Lizenz {1}. Filmstarts: Wikidata, einzelne können fehlen oder sich verschieben.", out("https://www.tvmaze.com", "TVmaze"), BYSA) + " " + T("Manga-Kapitel: {0}. Die App sieht beim Öffnen nach, ob welche dazugekommen sind.", out("https://mangabaka.org", "MangaBaka")) + "</p>";
+    var only = view.fresh || "", kinds = only ? [only] : KINDS;
+    return head(T("Neuerscheinungen")) + calendarTabs("neues") + '<div class="chips swipe" data-swipe="fresh">' + chip(T("Alle"), !only, "fresh", "") + KINDS.map(function (k) { return chip(T(MANY[k]), only === k, "fresh", k); }).join("") + "</div>"
+      + kinds.map(function (k) {
+        var l = releaseList(k), shop = k === "Buch" || k === "Podcast", state = relBusy[k === "Anime" ? "Serie" : k], today = shift(0);
+        if (k === "Film") l = l.filter(function (f) { return f.date <= today; }).slice(only ? -14 : -8).concat(l.filter(function (f) { return f.date > today; }).slice(0, 20));
+        return '<div class="split full"><h2>' + T(RELEASE[k]) + "</h2>" + (!only && l.length > 5 ? '<button type="button" class="more" data-do="fresh" data-v="' + k + '" aria-label="' + T("Alle") + ", " + T(RELEASE[k]) + '">' + T("Alle") + "</button>" : "") + "</div>"
+          + (shop && !apple() ? '<div class="hint">' + T("Neue Bücher und Podcasts kommen aus den Bestenlisten von Apple. Apple erfährt dann deine IP-Adresse, mehr nicht.") + '<br><button type="button" class="plain" data-do="apple" data-v="1">' + T("Einschalten") + "</button></div>"
+            : l.length ? only === "Film" ? weeks(l) : '<div class="' + (only ? "grid" : "swipe covers") + '" data-swipe="new' + k + '">' + (only ? l : l.slice(0, 16)).map(releaseCell).join("") + "</div>"
+            : state === "error" ? '<p class="quiet">' + T("{0} lassen sich gerade nicht laden.", T(MANY[k])) + ' <button type="button" class="more" data-do="news-again">' + T("Noch einmal versuchen") + "</button></p>"
+            : state === "wait" || !releases[k === "Anime" ? "Serie" : k] ? '<p class="quiet">' + T("Wird geladen…") + "</p>" : '<p class="quiet">' + T("Hier ist noch nichts.") + "</p>");
+      }).join("")
+      + '<p class="quiet source">' + T("Kino und Spiele: Wikidata, einzelne Termine können fehlen oder sich verschieben. Serien und Anime: {0}, Lizenz {1}. Manga: {2}.", out("https://www.tvmaze.com", "TVmaze"), BYSA, out("https://mangabaka.org", "MangaBaka")) + (apple() ? " " + T("Bücher: {0}. Podcasts: {1}.", out("https://books.apple.com/de", "Apple Books"), out("https://podcasts.apple.com/de", "Apple Podcasts")) : "") + "</p>";
   }
+  function releasesChanged() {
+    var box = path() === "" && document.getElementById("cinema");
+    if (box) box.innerHTML = cinemaRow();
+    else if (path() === "neues" && !typing()) draw(true);
+  }
+  function loadNews() { loadOwnNews(); (view.fresh ? [view.fresh] : KINDS).forEach(loadRelease); }
   function newsChanged() {
-    if (path() === "neues") draw(true);
-    else if (path() === "") { var box = document.getElementById("soon"); if (box) box.innerHTML = soonBox(); }
-  }
-  function loadNews() {
-    var day = shift(view.day || 0);
-    loadOwnNews();
-    if (!news.air[day]) {
-      news.air[day] = { wait: true };
-      Sources.airing(day).then(function (r) {
-        news.air[day] = r;
-        view.hits["air|" + day] = { list: r.Anime.concat(r.Serie).map(function (x) { return x.hit; }) };
-      }, function () { news.air[day] = { error: true }; }).then(newsChanged);
-    }
-    if (!news.films) {
-      news.films = { wait: true };
-      Sources.cinema(shift(-35), shift(75)).then(function (r) {
-        news.films = { list: r.sort(function (a, b) { return a.date < b.date ? -1 : 1; }) };
-        view.hits["kino|"] = { list: r };
-      }, function () { news.films = { error: true }; }).then(newsChanged);
-    }
+    var box;
+    if (path() === "kalender") return draw(true);
+    if (path() !== "") return;
+    if ((box = document.getElementById("soon"))) box.innerHTML = soonBox();
+    if ((box = document.getElementById("fresh"))) box.innerHTML = freshBox();
   }
   // Eigene Titel nacheinander fragen, jeden höchstens alle sechs Stunden, beendete Serien gar nicht.
   function loadOwnNews() {
     if (demo || news.busy) return;
     var all = Store.all().filter(follows).filter(function (o) { return o.src && !(news.own[o.id] && Date.now() - news.own[o.id].at < 21600000); });
     var shows = all.filter(function (o) { return o.kind !== "Film" && o.kind !== "Manga" && o.run !== "fertig"; }), mangas = all.filter(function (o) { return o.kind === "Manga"; }), films = all.filter(function (o) { return o.kind === "Film"; }).slice(0, 60);
-    if (!shows.length && !films.length && !mangas.length) return;
+    if (!shows.length && !films.length && !mangas.length) return tell();
     news.busy = true;
     function keep(id, list) { news.own[id] = { at: Date.now(), list: list }; }
     function next() {
@@ -859,24 +1211,66 @@
       news.busy = false;
       Object.keys(news.own).forEach(function (id) { if (!Store.get(id)) delete news.own[id]; });
       keepNews();
+      tell();
       newsChanged();
+      drawNav(path());
     });
   }
 
   // ---------- Was heute? ----------
-  function pageToday() {
-    var m = view.mood, all = Store.all().filter(function (i) {
-      return i.state === "Watchlist" && (!m.kind || i.kind === m.kind) && (!m.short || (i.minutes && i.minutes <= 60));
-    });
+  function todayPool() {
+    var m = view.mood;
+    return Store.all().filter(function (i) { return i.state === "Watchlist" && (!m.kind || i.kind === m.kind) && (!m.short || (i.minutes && i.minutes <= 60)); });
+  }
+  function pageToday() { return '<div class="one">' + backButton() + '<h1>' + T("Was heute?") + "</h1>" + todayBox(true) + "</div>"; }
+  // Kartenstapel: Der Zufall zieht einen Titel von der Watchlist. Steht auf dem Start und auf der Seite „Was heute?“.
+  function todayBox(alone) {
+    var m = view.mood, all = todayPool(), o = all.filter(function (i) { return i.id === view.pick; })[0];
     var kinds = KINDS.filter(function (k) { return Store.all().some(function (i) { return i.kind === k && i.state === "Watchlist"; }); });
-    var o = all.filter(function (i) { return i.id === view.pick; })[0] || all[Math.floor(Math.random() * all.length)];
-    view.pick = o ? o.id : null;
-    return '<div class="one today"><h1>' + T("Was heute?") + '</h1><div class="chips">' + chip(T("Alles"), !m.kind, "mood", "") + kinds.map(function (k) { return chip(T(k), m.kind === k, "mood", k); }).join("")
-      + '</div><div class="chips">' + chip(T("Egal wie lang"), !m.short, "short", "") + chip(T("Bis 60 Minuten"), m.short, "short", "1") + "</div>"
-      + (o ? '<a class="pickd" href="' + link("t/" + o.id) + '">' + cover(o) + "<strong>" + esc(o.title) + "</strong><span>" + info(o) + (o.minutes ? ", " + T("{0} Minuten", o.minutes) : "") + "</span></a>"
-        + '<button type="button" class="primary" data-do="state" data-id="' + o.id + '" data-v="In-progress">' + T("Damit anfangen") + '</button>'
-        + (all.length > 1 ? '<button type="button" class="plain" data-do="again-pick">' + T("Anderen Vorschlag zeigen") + '</button>' : "")
-        : '<p class="quiet">' + T("Auf deiner Watchlist passt gerade nichts dazu.") + '</p><a class="primary" href="' + link("neu") + '">' + icon("plus") + T("Titel hinzufügen") + "</a>") + "</div>";
+    if (!alone && !kinds.length) return "";
+    return '<section class="deck">' + (alone ? "" : "<h2>" + T("Was heute?") + "</h2>") + '<div class="swipe chips" data-swipe="mood">' + chip(T("Alles"), !m.kind, "mood", "") + kinds.map(function (k) { return chip(T(MANY[k]), m.kind === k, "mood", k); }).join("")
+      + '<button type="button" class="chip" aria-pressed="' + !!m.short + '" data-do="short" data-v="' + (m.short ? "" : "1") + '">' + T("Bis 60 Minuten") + "</button></div>"
+      + (o ? '<div class="drawn"><a href="' + link("t/" + o.id) + '">' + cover(o, "big") + "<strong>" + esc(o.title) + "</strong><span>" + info(o) + (o.minutes ? ", " + T("{0} Minuten", o.minutes) : "") + '</span></a></div><button type="button" class="primary" data-do="state" data-id="' + o.id + '" data-v="In-progress">' + T("Damit anfangen") + "</button>"
+          + (all.length > 1 ? '<button type="button" class="plain" data-do="again-pick">' + icon("dice") + T("Noch einmal ziehen") + "</button>" : "")
+        : all.length ? '<div class="pile" aria-hidden="true" data-do="again-pick">' + all.slice().sort(newest).slice(0, 5).map(function (x) { return cover(x); }).join("") + '</div><button type="button" class="primary" data-do="again-pick">' + icon("dice") + T("Titel ziehen") + "</button>"
+        : '<p class="quiet">' + T("Auf deiner Watchlist passt gerade nichts dazu.") + "</p>" + (alone ? '<a class="primary" href="' + link("neu") + '">' + icon("plus") + T("Titel hinzufügen") + "</a>" : "")) + "</section>";
+  }
+  // Mischt höchstens 1,4 Sekunden, wird langsamer und deckt auf. Ein Tipp irgendwohin zeigt sofort das Ergebnis.
+  var dealing = null;
+  function deal() {
+    if (dealing) return dealing();
+    var all = todayPool(), others = all.filter(function (i) { return i.id !== view.pick; }), o = (others.length ? others : all)[Math.floor(Math.random() * (others.length || all.length))], box = $main.querySelector(".deck"), table, cards, timer_, from = path();
+    if (!o || !box) return;
+    function end() {
+      if (!dealing) return;
+      clearTimeout(timer_);
+      dealing = null;
+      document.removeEventListener("click", skip, true);
+      if (path() !== from) return;
+      view.pick = o.id;
+      draw(true);
+      say(o.title + ", " + T(o.kind));
+      var b = $main.querySelector(".deck .primary");
+      if (b) b.focus({ preventScroll: true });
+    }
+    function skip(e) { if ($main.contains(e.target)) { e.preventDefault(); e.stopPropagation(); end(); } }
+    dealing = end;
+    if (calmly()) return end();
+    table = box.querySelector(".pile") || box.querySelector(".drawn");
+    cards = [];
+    for (var n = 0; n < 6; n++) cards.push(all[(n + all.indexOf(o) + 1) % all.length]);
+    table.className = "pile dealing";
+    table.innerHTML = '<div class="last">' + cover(o, "big") + '</div><div class="last rear"></div>' + cards.map(function (x) { return cover(x); }).join("");
+    [].forEach.call(table.querySelectorAll("img[loading]"), function (i) { i.removeAttribute("loading"); });
+    [].forEach.call(table.children, function (e, i) { // die oberste Karte fliegt zuerst weg, jede weitere etwas später
+      if (i < 2) return;
+      var nr = 7 - i, side = nr % 2 ? 1 : -1;
+      e.animate([{ transform: "rotate(" + side * 2 + "deg)", opacity: 1 }, { transform: "translateX(" + side * 95 + "%) rotate(" + side * 16 + "deg)", opacity: 1, offset: .7 }, { transform: "translateX(" + side * 120 + "%) rotate(" + side * 20 + "deg)", opacity: 0 }], { duration: 190 + nr * 34, delay: 60 * nr + 17 * nr * nr, easing: "cubic-bezier(.4,0,.6,1)", fill: "both" });
+    });
+    table.children[1].animate([{ transform: "none" }, { transform: "scaleX(0)" }], { duration: 130, delay: 1090, easing: "ease-in", fill: "both" });
+    table.children[0].animate([{ transform: "scaleX(0)" }, { transform: "none" }], { duration: 170, delay: 1220, easing: EASE, fill: "both" });
+    document.addEventListener("click", skip, true);
+    timer_ = setTimeout(end, 1400);
   }
 
   // ---------- Jahresrückblick ----------
@@ -890,7 +1284,7 @@
     var mine = done.filter(function (i) { return i.done.slice(0, 4) === y; }).sort(function (a, b) { return a.done < b.done ? 1 : -1; });
     var most = 1, sums = KINDS.map(function (k) { var n = mine.filter(function (i) { return i.kind === k; }).length; most = Math.max(most, n); return n; });
     var best = mine.filter(function (i) { return i.rating; }).sort(function (a, b) { return b.rating - a.rating; }).slice(0, 5);
-    return "<h1>" + T("Jahresrückblick") + "</h1>" + (list.length > 1 ? '<div class="chips">' + list.map(function (x) { return chip(x, x === y, "year", x); }).join("") + "</div>" : "")
+    return backButton() + "<h1>" + T("Jahresrückblick") + "</h1>" + (list.length > 1 ? '<div class="chips">' + list.map(function (x) { return chip(x, x === y, "year", x); }).join("") + "</div>" : "")
       + (mine.length && window.Rueckblick && !demo ? '<button type="button" class="teaser" data-do="story" data-v="' + y + '"><span><strong>' + T("Dein {0}", y) + "</strong>" + T("Rückblick ansehen") + '</span><i aria-hidden="true">' + (best.length > 2 ? best : mine).slice(0, 3).map(function (o) { return cover(o, "tiny"); }).join("") + "</i></button>" : "")
       + (mine.length ? "<p class=\"sum\">" + T(mine.length === 1 ? "Ein Titel beendet in {1}" : "{0} Titel beendet in {1}", mine.length, y) + "</p><div class=\"bars\">" + KINDS.map(function (k, n) {
         return "<span>" + T(MANY[k]) + '</span><div><i style="width:' + sums[n] / most * 100 + '%"></i></div><b>' + sums[n] + "</b>";
@@ -898,6 +1292,203 @@
         : '<p class="quiet">' + T("{0} hast du noch nichts beendet. Setz einen Titel auf {1}, dann erscheint er hier.", y, T("Completed")) + "</p>")
       + (open_.length ? '<details><summary>' + T("Fertig, aber ohne Datum: {0}", open_.length) + "</summary><p>" + T("Diese Titel fehlen im Rückblick. Öffne einen und trage bei „Beendet am“ das Datum ein.") + '</p><div class="grid">' + open_.map(tile).join("") + "</div></details>" : "");
   }
+
+  // ---------- Profil ----------
+  // ---------- Eigene Listen ----------
+  function pageLists() {
+    var all = Store.lists();
+    return backButton() + head(T("Listen"), all.length ? amount(all.length, "Liste", "Listen") : "") + newListForm("") + (all.length ? '<div class="stacks">' + all.map(function (l) {
+      var items = Store.inList(l);
+      return '<a class="stack" href="' + link("l/" + l.id) + '"><div class="spread" aria-hidden="true">' + (items.length ? items.slice(0, 5).map(function (o) { return cover(o, "tiny"); }).join("") : '<div class="cover tiny none"></div>') + "</div><strong>" + esc(l.name) + "</strong><span>" + amount(items.length, "Titel", "Titel") + "</span></a>";
+    }).join("") + "</div>" : '<p class="quiet">' + T("Sammle Titel aus allen Kategorien unter einem eigenen Namen, zum Beispiel „Wohlfühlabend“ oder „Mit Freunden schauen“.") + "</p>");
+  }
+  function newListForm(id) {
+    return '<form class="inline" data-form="list" data-id="' + esc(id) + '"><label><span class="hidden">' + T("Name der Liste") + '</span><input name="name" type="text" maxlength="60" required autocomplete="off" enterkeyhint="done" placeholder="' + T("Name der Liste") + '"></label><button class="plain">' + icon("plus") + T("Neue Liste") + "</button></form>";
+  }
+  function pageList(id) {
+    var l = Store.list(id), key = "l/" + id;
+    if (!l) return backButton() + empty(T("Diese Liste gibt es nicht mehr"), T("Sie wurde vielleicht gelöscht."));
+    var items = Store.inList(l);
+    return backButton() + head(esc(l.name), amount(items.length, "Titel", "Titel"), (items.length ? listTools(key) : "") + '<button type="button" class="plain" data-do="fill-list" data-id="' + l.id + '" aria-haspopup="dialog">' + icon("plus") + T("Titel aufnehmen") + "</button>")
+      + (items.length ? shelf(key, items) : '<p class="quiet">' + T("Hier ist noch nichts.") + " " + T("Du kannst Titel auch auf ihrer Seite über „Liste“ aufnehmen.") + "</p>")
+      + "<details><summary>" + T("Liste bearbeiten") + '</summary><form data-form="rename" data-id="' + l.id + '"><label>' + T("Name der Liste") + '<input name="name" type="text" maxlength="60" required value="' + esc(l.name) + '"></label><button class="primary">' + T("Speichern") + '</button></form><button type="button" class="danger" data-do="remove-list" data-id="' + l.id + '">' + icon("trash") + T("Liste löschen") + "</button></details>";
+  }
+  function listButton(o) {
+    var n = Store.lists().filter(function (l) { return l.items.indexOf(o.id) >= 0; }).length;
+    return '<button type="button" class="plain" data-do="lists" data-id="' + o.id + '" aria-haspopup="dialog" aria-label="' + T("In eine Liste legen") + (n ? ", " + T("in {0}", amount(n, "Liste", "Listen")) : "") + '">' + icon(n ? "check" : "rows") + T("Liste") + "</button>";
+  }
+  function listsSheet(id) {
+    var all = Store.lists();
+    return newListForm(id) + '<div class="hits one-row">' + all.map(function (l) {
+      var items = Store.inList(l), on = l.items.indexOf(id) >= 0;
+      return '<div class="hit">' + (items[0] ? cover(items[0], "tiny") : '<div class="cover tiny none"></div>') + "<div><strong>" + esc(l.name) + "</strong><span>" + amount(items.length, "Titel", "Titel") + '</span></div><button type="button" class="round' + (on ? " on" : "") + '" aria-pressed="' + on + '" aria-label="' + esc(l.name) + '" data-do="toggle-list" data-id="' + l.id + '" data-v="' + id + '">' + icon(on ? "check" : "plus") + "</button></div>";
+    }).join("") + "</div>";
+  }
+  function fillSheet(id) {
+    var l = Store.list(id), q = fold(view.fill || "").trim(), all = Store.all().filter(function (o) { return !q || fold(o.title).indexOf(q) >= 0; }).sort(newest).slice(0, 40);
+    return '<label class="search">' + icon("search") + '<input type="search" id="fill" autocomplete="off" enterkeyhint="search" placeholder="' + T("In meinen Titeln suchen") + '" aria-label="' + T("In meinen Titeln suchen") + '" value="' + esc(view.fill || "") + '"></label><div class="hits one-row">' + (all.length ? all.map(function (o) {
+      var on = l.items.indexOf(o.id) >= 0;
+      return '<div class="hit">' + cover(o, "tiny") + "<div><strong>" + esc(o.title) + "</strong><span>" + info(o) + '</span></div><button type="button" class="round' + (on ? " on" : "") + '" aria-pressed="' + on + '" aria-label="' + esc(o.title) + '" data-do="toggle-list" data-id="' + id + '" data-v="' + o.id + '">' + icon(on ? "check" : "plus") + "</button></div>";
+    }).join("") : '<p class="quiet">' + T("Kein gespeicherter Titel passt zu „{0}“.", esc(view.fill)) + "</p>") + "</div>";
+  }
+
+  // ---------- Blatt von unten: Filter und Listen ----------
+  var sheet = null; // { box, html, back }
+  function openSheet(title, html, cls) {
+    closeSheet();
+    var box = document.createElement("div"), was = document.activeElement;
+    box.className = "sheet " + (cls || "");
+    box.innerHTML = '<div class="shade" data-do="close-sheet"></div><div class="panel" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="over"><h2 tabindex="-1">' + esc(title) + '</h2><button type="button" class="round" data-do="close-sheet" aria-label="' + T("Schließen") + '">' + icon("close") + '</button></div><div class="inside"></div><button type="button" class="primary" data-do="close-sheet">' + T("Fertig") + "</button></div>";
+    document.body.appendChild(box);
+    document.documentElement.classList.add("sheeted");
+    sheet = { box: box, html: html, back: was && was.getAttribute && was.getAttribute("data-do") };
+    drawSheet();
+    box.querySelector("h2").focus({ preventScroll: true });
+    if (!calmly()) {
+      box.querySelector(".shade").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
+      box.querySelector(".panel").animate([{ transform: "translateY(" + (wide() ? 16 : 60) + "px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 240, easing: EASE });
+    }
+  }
+  function drawSheet() {
+    if (!sheet) return;
+    var inside = sheet.box.querySelector(".inside"), a = document.activeElement, want = inside.contains(a) ? ["data-do", "data-id", "data-v"].map(function (n) { return a.getAttribute(n); }).join("|") : "", id = a && a.id, at = a && a.selectionStart, y = inside.scrollTop;
+    inside.innerHTML = sheet.html();
+    inside.scrollTop = y;
+    if (want) [].some.call(inside.querySelectorAll("button, input"), function (b) {
+      if (id ? b.id !== id : ["data-do", "data-id", "data-v"].map(function (n) { return b.getAttribute(n); }).join("|") !== want) return false;
+      b.focus({ preventScroll: true });
+      if (id) try { b.setSelectionRange(at, at); } catch (e) { /* älterer Browser */ }
+      return true;
+    });
+  }
+  function closeSheet() {
+    if (!sheet) return;
+    var back = sheet.back, b;
+    sheet.box.parentNode.removeChild(sheet.box);
+    sheet = null;
+    document.documentElement.classList.remove("sheeted");
+    b = back && $main.querySelector('[data-do="' + back + '"]');
+    if (b) b.focus({ preventScroll: true });
+  }
+  document.addEventListener("keydown", function (e) {
+    if (!sheet) return;
+    var all = sheet.box.querySelectorAll(".panel button, .panel input"), now = document.activeElement;
+    if (e.key === "Escape") { e.preventDefault(); return closeSheet(); }
+    if (e.key !== "Tab") return;
+    if (e.shiftKey && (now === all[0] || !all[0].parentNode.parentNode.contains(now) || now.tagName === "H2")) { e.preventDefault(); all[all.length - 1].focus(); }
+    else if (!e.shiftKey && now === all[all.length - 1]) { e.preventDefault(); all[0].focus(); }
+  });
+
+  // ---------- Statistik ----------
+  // Beendete Titel zählen über ihr Datum. Folgen, Stunden und Tage zählt der Store erst seit Version 1.30 mit.
+  var MONTHS = 12;
+  function statistics(range) {
+    var today = shift(0), from = range === "30" ? shift(-29) : range === "all" ? "" : range + "-01-01", to = range === "30" || range === "all" ? today : range + "-12-31", log = Store.log(), days = {}, by = {}, minutes = 0;
+    function inside(d) { return d && d >= from && d <= to; }
+    var done = Store.all().filter(function (o) { return o.state === "Completed" && inside(o.done); });
+    KINDS.forEach(function (k) { by[k] = { done: 0, steps: 0 }; });
+    done.forEach(function (o) { by[o.kind].done++; days[o.done] = 1; if (o.kind === "Film") minutes += o.minutes || 0; });
+    Object.keys(log).filter(inside).forEach(function (d) { days[d] = 1; minutes += log[d].min || 0; KINDS.forEach(function (k) { by[k].steps += log[d][k] || 0; }); });
+    var bars = [], n, y;
+    function count(f) { return done.filter(function (o) { return f(o.done); }).length; }
+    if (range === "30") for (n = 4; n >= 0; n--) (function (a, b) { bars.push([dateText(a, { day: "numeric", month: "numeric" }), count(function (d) { return d >= a && d <= b; }), dateText(a) + " – " + dateText(b)]); })(shift(-n * 6 - 5), shift(-n * 6));
+    else if (range === "all") { y = done.map(function (o) { return o.done.slice(0, 4); }).sort()[0] || today.slice(0, 4); for (y = Math.max(Number(y), Number(today.slice(0, 4)) - 11); y <= Number(today.slice(0, 4)); y++) (function (y) { bars.push([String(y), count(function (d) { return d.slice(0, 4) === y; }), y]); })(String(y)); }
+    else for (n = 1; n <= MONTHS; n++) (function (m) { bars.push([dateText(m + "-01", { month: "short" }).replace(".", ""), count(function (d) { return d.slice(0, 7) === m; }), dateText(m + "-01", { month: "long" })]); })(range + "-" + ("0" + n).slice(-2));
+    return { from: from || (done.length ? done.map(function (o) { return o.done; }).sort()[0] : today), to: to < today ? to : today, done: done, by: by, days: Object.keys(days).length, hours: Math.round(minutes / 60), episodes: by.Serie.steps + by.Anime.steps + by.Podcast.steps, bars: bars, since: Object.keys(log).sort()[0] || "" };
+  }
+  function statRange() { return view.range || Store.today().slice(0, 4); }
+  function statCards(s, range) { // [Überschrift, Zahl, Einheit, Zusatz]
+    var last = /^\d{4}$/.test(range) ? String(Number(range) - 1) : "", was = last ? Store.all().filter(function (o) { return o.state === "Completed" && o.done.slice(0, 4) === last; }).length : 0, more = s.done.length - was;
+    function num(n) { return n.toLocaleString(LANG); }
+    return [[T("Beendet"), num(s.done.length), T("Titel"), was ? more > 0 ? T("{0} mehr als {1}", more, last) : more < 0 ? T("{0} weniger als {1}", -more, last) : T("genau wie {0}", last) : ""],
+      [T("Gesehen und gehört"), num(s.episodes), T("Folgen"), T("Serien, Anime, Podcasts")], [T("Zeit"), num(s.hours), T("Stunden"), T("ungefähr")], [T("Aktiv"), num(s.days), T("Tage"), T("mit Einträgen")]];
+  }
+  function pageStats() {
+    var range = statRange(), s = statistics(range), now = Store.today().slice(0, 4), years = {}, most = Math.max.apply(null, s.bars.map(function (b) { return b[1]; }).concat(1)), top_ = s.bars.filter(function (b) { return b[1] === most; })[0];
+    years[now] = 1;
+    Store.all().forEach(function (o) { if (o.state === "Completed" && o.done) years[o.done.slice(0, 4)] = 1; });
+    var ranges = [["30", T("30 Tage")]].concat(Object.keys(years).sort().reverse().slice(0, 4).map(function (y) { return [y, y]; }), [["all", T("Alles")]]);
+    var kinds = KINDS.filter(function (k) { return s.by[k].done || s.by[k].steps; }).sort(function (a, b) { return s.by[b].done - s.by[a].done; }), best = KINDS.map(function (k) { return Store.ranked(k)[0]; }).filter(Boolean);
+    var UNITS = { Serie: ["Folge", "Folgen"], Anime: ["Folge", "Folgen"], Podcast: ["Folge", "Folgen"], Manga: ["Kapitel", "Kapitel"], Buch: ["Seite", "Seiten"], Spiel: ["Stunde", "Stunden"] };
+    return backButton() + head(T("Statistik"), dateText(s.from) + " – " + dateText(s.to), demo || !s.done.length && !s.days ? "" : '<button type="button" class="plain" data-do="share-stats">' + icon("share") + T("Als Bild teilen") + "</button>")
+      + '<div class="chips swipe" data-swipe="range">' + ranges.map(function (x) { return chip(x[1], x[0] === range, "range", x[0]); }).join("") + "</div>"
+      + '<dl class="area cards">' + statCards(s, range).map(function (c) { return "<div><dt>" + c[0] + "</dt><dd><b>" + c[1] + "</b> " + c[2] + (c[3] ? "<small>" + c[3] + "</small>" : "") + "</dd></div>"; }).join("") + "</dl>"
+      + '<p class="quiet source">' + (s.since ? T("Folgen, Stunden und Tage zählt die App seit dem {0}.", dateText(s.since)) : T("Folgen, Stunden und Tage zählt die App ab jetzt mit, sobald du etwas abhakst.")) + "</p>"
+      + '<div class="two"><section class="area"><h2>' + T(range === "all" ? "Beendete Titel pro Jahr" : range === "30" ? "Beendete Titel, je sechs Tage" : "Beendete Titel pro Monat") + '</h2><ul class="columns">' + s.bars.map(function (b) {
+        return '<li title="' + esc(b[2] + ": " + b[1]) + '"><span class="hidden">' + esc(b[2]) + ": " + b[1] + '</span><div aria-hidden="true">' + (b === top_ && b[1] ? "<b>" + b[1] + "</b>" : "") + '<i style="height:' + (b[1] / most * 84).toFixed(1) + '%"></i></div><small aria-hidden="true">' + esc(b[0]) + "</small></li>";
+      }).join("") + "</ul></section>"
+      + '<section class="area"><h2>' + T("Nach Kategorie") + "</h2>" + (kinds.length ? "<table><tr><th>" + T("Kategorie") + "</th><th>" + T("Beendet") + "</th><th>" + T("Fortschritt") + "</th></tr>" + kinds.map(function (k) {
+        return "<tr><td>" + T(MANY[k]) + "</td><td>" + s.by[k].done + "</td><td>" + (s.by[k].steps && UNITS[k] ? amount(s.by[k].steps, UNITS[k][0], UNITS[k][1]) : "–") + "</td></tr>";
+      }).join("") + "</table>" : '<p class="quiet">' + T("In dieser Zeit hast du noch nichts beendet.") + "</p>") + "</section></div>"
+      + (best.length ? "<h2>" + T("Meine Nummer 1") + '</h2><div class="swipe covers" data-swipe="firsts">' + best.map(function (o) { return '<div class="cell"><a class="tile" href="' + link("t/" + o.id) + '"><div class="art">' + cover(o) + badge(o) + "</div><strong>" + esc(o.title) + "</strong><span>" + T(o.kind) + "</span></a></div>"; }).join("") + "</div>" : "")
+      + lately(Store.all()) + '<div class="menu">' + row("jahr", "trophy", T("Jahresrückblick"), "") + "</div>";
+  }
+  function shareStats(b) {
+    var range = statRange(), s = statistics(range), c = document.createElement("canvas"), g = c.getContext("2d"), most = Math.max.apply(null, s.bars.map(function (x) { return x[1]; }).concat(1)), wide_ = 920 / s.bars.length;
+    c.width = 1080; c.height = 1350;
+    function text(t, x, y, size, weight, color, align) { g.font = weight + " " + size + "px Inter, sans-serif"; g.fillStyle = color; g.textAlign = align || "left"; g.fillText(t, x, y, 960); }
+    function fill() {
+      g.fillStyle = "#741a29"; g.fillRect(0, 0, 1080, 1350);
+      text(T("Statistik"), 80, 150, 76, 800, "#fff");
+      text(range === "30" ? T("30 Tage") : range === "all" ? T("Alles") : range, 80, 212, 40, 500, "#f3bfc5");
+      statCards(s, range).forEach(function (k, n) { var x = 80 + n % 2 * 480, y = 350 + Math.floor(n / 2) * 200; text(k[0], x, y - 60, 32, 500, "#f3bfc5"); text(k[1], x, y + 28, 92, 800, "#fff"); text(k[2], x, y + 74, 34, 600, "#fff"); });
+      text(T("Beendete Titel"), 80, 800, 38, 700, "#fff");
+      s.bars.forEach(function (x, n) {
+        var h = x[1] / most * 300, left = 80 + n * wide_ + wide_ * .18;
+        g.fillStyle = "#f0909b"; g.fillRect(left, 1180 - h, wide_ * .64, h);
+        if (x[1] === most && x[1]) text(String(x[1]), left + wide_ * .32, 1164 - h, 32, 700, "#fff", "center");
+        text(x[0], left + wide_ * .32, 1222, 25, 500, "#f3bfc5", "center");
+      });
+      g.fillStyle = "#f3bfc5"; g.fillRect(80, 1180, 920, 3);
+      text("Media Manager", 80, 1296, 32, 700, "#fff");
+    }
+    b.disabled = true;
+    fill();
+    c.toBlob(function (blob) { b.disabled = false; send(blob, "Media Manager " + (range === "all" ? T("Statistik") : range) + ".png", "image/png"); }, "image/png");
+  }
+  // Datei weitergeben: auf dem Handy über „Teilen“, sonst als Download.
+  function send(blob, name_, type) {
+    var file = null, url, l;
+    try { file = new File([blob], name_, { type: type }); } catch (e) { /* älteres Gerät */ }
+    if (file && navigator.canShare && navigator.canShare({ files: [file] }) && (ios || /Android/.test(navigator.userAgent))) return navigator.share({ files: [file] }).catch(function (e) { if (e.name !== "AbortError") toast(T("Teilen ging nicht.")); });
+    url = URL.createObjectURL(blob); l = document.createElement("a");
+    l.href = url; l.download = name_;
+    document.body.appendChild(l); l.click(); l.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  }
+
+  // ---------- Profil mit Einstellungen ----------
+  // Breit: links die Bereiche, rechts der Inhalt. Handy: erst die Liste, dann der Bereich als eigene Seite.
+  function row(to, ic, name, more, on) { return '<a class="row" href="' + link(to) + '"' + (on ? ' aria-current="page"' : "") + ">" + icon(ic) + "<span>" + name + "</span>" + (more ? "<small>" + more + "</small>" : "") + '<i class="mob">' + icon("right") + "</i></a>"; }
+  var SECTIONS = { darstellung: ["sun", "Darstellung"], sprache: ["globe", "Sprache"], meldungen: ["bell", "Benachrichtigungen"], cover: ["image", "Cover und Quellen"], sicherung: ["save", "Sicherung"], app: ["info", "Über die App"] };
+  function sectionList() { return Object.keys(SECTIONS).filter(function (k) { return !demo || k === "darstellung" || k === "sicherung"; }); }
+  function pageProfile(which) { // which: Bereich der Einstellungen, "bild" oder nichts
+    var me = Profil.get(), at = which || (wide() ? "darstellung" : ""), all = Store.all();
+    var side = '<div class="side"><div class="who-am-i"><a href="' + link("bild") + '" aria-label="' + T("Profilbild ändern") + '">' + Profil.avatar("huge") + "</a><div>" + (which ? "<strong>" : "<h1>") + (me.name ? esc(me.name) : T("Mein Profil")) + (which ? "</strong>" : "</h1>") + '<a class="more" href="' + link("bild") + '">' + T("Profil bearbeiten") + "</a></div></div>"
+      + '<button type="button" class="plain backup" data-do="backup">' + icon("save") + "<span>" + T("Jetzt sichern") + "<small>" + (Store.lastBackup() ? T("Letzte Sicherung: {0}", dateText(Store.lastBackup())) : T("Noch keine Sicherung")) + "</small></span></button>"
+      + '<div class="menu"><h6>' + T("Meine Sachen") + "</h6>" + '<div class="mob">' + row("listen", "rows", T("Listen"), Store.lists().length || "") + row("statistik", "chart", T("Statistik"), "") + row("favoriten", "heart", T("Favoriten"), all.filter(function (i) { return i.fav; }).length || "") + "</div>"
+      + (demo ? "" : row("personen", "Person", T("Personen"), Store.people().length || "")) + row("jahr", "trophy", T("Jahresrückblick"), "") + "<h6>" + T("Einstellungen") + "</h6>"
+      + sectionList().map(function (k) { return row("e/" + k, SECTIONS[k][0], T(SECTIONS[k][1]), "", k === at); }).join("") + "</div></div>";
+    return '<div class="pf' + (which ? " inner" : "") + '">' + side + '<div class="pane">' + (at === "bild" ? pagePicture() : at ? (which ? backButton() : "") + "<h1" + (which ? "" : ' class="second"') + ">" + T(SECTIONS[at][1]) + "</h1>" + section(at) : "") + "</div></div>";
+  }
+  function lately(all) { // die fünf zuletzt geänderten Titel, nach Tagen
+    var day = "", rows = all.slice().sort(recent).slice(0, 5).filter(function (o) { return o.changed; });
+    return rows.length ? "<h2>" + T("Zuletzt") + '</h2><div class="rows lately">' + rows.map(function (o) {
+      var d = iso(new Date(o.changed)), title = d === day ? "" : "<h3>" + when(d) + "</h3>";
+      day = d;
+      return title + '<a class="hit" href="' + link("t/" + o.id) + '">' + cover(o, "tiny") + "<div><strong>" + esc(o.title) + "</strong><span" + (UNIT[o.kind] && o.state === "In-progress" ? ">" + place(o) : EN + ">" + T(o.state)) + "</span></div>" + badge(o) + "</a>";
+    }).join("") + "</div>" : "";
+  }
+  function pagePicture() { // Name, Figur, Farbe oder ein eigenes Foto
+    var me = Profil.get(), photo = Own ? Own.get("profil") : "";
+    function b(on, act, v, name, inner, cls) { return '<button type="button" class="' + cls + '" aria-pressed="' + on + '" aria-label="' + esc(name) + '" data-do="' + act + '" data-v="' + v + '">' + inner + "</button>"; }
+    return backButton() + "<h1>" + T("Profil bearbeiten") + '</h1><div class="who-am-i alone">' + Profil.avatar("huge") + '</div><label class="field">' + T("Dein Name") + '<input type="text" maxlength="30" autocomplete="nickname" enterkeyhint="done" data-type="my-name" value="' + esc(me.name) + '"></label>'
+      + "<h2>" + T("Figur") + '</h2><div class="figures" role="group" aria-label="' + T("Figur") + '">' + Profil.figures.map(function (f) { return b(me.pic === f[0], "figure", f[0], T(f[1]), '<span class="avatar tone-' + me.tone + '">' + Profil.figure(f[0]) + "</span>", ""); }).join("") + "</div>"
+      + "<h2>" + T("Farbe") + '</h2><div class="tones" role="group" aria-label="' + T("Farbe") + '">' + Profil.tones.map(function (t) { return b(me.tone === t, "tone", t, T(TONE[t]), me.tone === t ? icon("check") : "", "tone-" + t); }).join("") + "</div>"
+      + (Own ? "<h2>" + T("Eigenes Foto") + '</h2><div class="photo-pick">' + (photo && me.pic !== "foto" ? '<button type="button" class="plain" data-do="figure" data-v="foto">' + T("Mein Foto nehmen") + "</button>" : "") + '<label class="plain file">' + icon("camera") + T(photo ? "Anderes Foto wählen" : "Foto wählen") + '<input type="file" accept="image/*" data-change="my-photo"></label>'
+        + (photo ? '<button type="button" class="more" data-do="no-photo">' + T("Foto entfernen") + "</button>" : "") + '</div><p class="quiet">' + T("Es wird verkleinert und bleibt nur auf deinem Gerät.") + "</p>" : "") + '<button type="button" class="primary done" data-do="back">' + T("Fertig") + "</button>";
+  }
+  var TONE = { red: "Rot", orange: "Orange", gold: "Gold", green: "Grün", teal: "Türkis", blue: "Blau", violet: "Violett", pink: "Rosa" };
 
   // ---------- Einstellungen ----------
   function languages() {
@@ -911,19 +1502,64 @@
       return '<button type="button" class="chip" aria-pressed="' + (now === l[0]) + '" data-do="look-as" data-id="' + what + '" data-v="' + l[0] + '">' + T(l[1]) + "</button>";
     }).join("") + "</div>";
   }
-  function pageMore() {
+  function card(html) { return '<section class="area">' + html + "</section>"; }
+  function section(which) {
     var last = Store.lastBackup();
-    return '<div class="one"><h1>' + T("Einstellungen") + '</h1><div class="phone-only">' + (demo ? "" : '<a class="row" href="' + link("heute") + '">' + icon("dice") + T("Was heute?") + "</a>" + '<a class="row" href="' + link("personen") + '">' + icon("Person") + T("Personen") + "</a>") + '<a class="row" href="' + link("jahr") + '">' + icon("trophy") + T("Jahresrückblick") + '</a></div><h2>' + T("Sicherung") + '</h2><p>' + (demo ? "Deine Titel sind in deinem Claude-Konto gespeichert. Du siehst sie auf jedem Gerät, auf dem du angemeldet bist. Mit einer Sicherungsdatei hast du zusätzlich eine eigene Kopie."
-        : T("Deine {0} Titel liegen nur in dieser App. Wenn du die App löschst, sind sie weg. Mit einer Sicherungsdatei holst du sie zurück oder nimmst sie auf ein anderes Gerät mit.", Store.all().length)) + "</p><p class=\"quiet\">"
-      + (last ? T("Letzte Sicherung: {0}", dateText(last)) : T("Noch keine Sicherung")) + '</p><button type="button" class="primary" data-do="backup">' + icon("share") + T("Sicherungsdatei speichern") + '</button>'
-      + '<label class="plain file">' + T("Sicherungsdatei laden") + '<input type="file" id="file" accept=".json,.txt,application/json,text/plain"></label>'
+    if (which === "darstellung") return !window.setLook ? "" : card(looks("look", "Aussehen", [["", "Wie das Gerät"], ["light", "Hell"], ["dark", "Dunkel"]]) + '<p class="quiet">' + T("Gilt nur auf diesem Gerät.") + "</p>")
+      + card(looks("text", "Schriftgröße", [["", ios ? "Wie das Gerät" : "Normal"], ["1.25", "Groß"], ["1.5", "Sehr groß"]])) + card(looks("contrast", "Kontrast", [["", "Wie das Gerät"], ["more", "Stark"]]))
+      + '<p class="quiet">' + T("„Bewegung reduzieren“ und VoiceOver übernimmt die App von selbst aus den Einstellungen deines Geräts.") + "</p>";
+    if (which === "sprache") return card(languages()) + (window.Translate && Translate.able && Translate.installed() ? card("<h2>" + T("Übersetzer") + "</h2><p>" + T("Englische Beschreibungen übersetzt die App auf deinem Gerät, mit {0}. Das belegt {1} MB.", out("https://github.com/mozilla/translations", "Firefox Translations"), Translate.size) + '</p><button type="button" class="plain" data-do="no-translate">' + T("Übersetzer entfernen") + "</button>") : "");
+    if (which === "meldungen") return tellSettings();
+    if (which === "cover") return coverSettings() + card("<h2>" + T("Woher die Daten kommen") + "</h2><p>" + T("Beim Suchen geht nur dein Suchwort dorthin. Deine Liste bleibt auf dem Gerät.") + '</p><a class="row" href="' + link("quellen") + '">' + icon("link") + T("Quellen und Lizenzen") + "</a>");
+    if (which === "app") return card("<h2>" + T("Version {0}", esc(VERSION.nr)) + "</h2><p>" + T("Neu: {0}.", newsOf(VERSION)) + '</p><button type="button" class="plain" data-do="look">' + T("Nach neuer Version suchen") + "</button>") + card('<a class="row" href="' + link("quellen") + '">' + icon("link") + T("Quellen und Lizenzen") + '</a><p class="quiet">' + T("Alle Dienste, von denen Texte, Bilder und Zahlen kommen.") + "</p>");
+    return card("<p>" + (demo ? "Deine Titel sind in deinem Claude-Konto gespeichert. Du siehst sie auf jedem Gerät, auf dem du angemeldet bist. Mit einer Sicherungsdatei hast du zusätzlich eine eigene Kopie."
+        : T("Deine {0} Titel liegen nur in dieser App. Wenn du die App löschst, sind sie weg. Mit einer Sicherungsdatei holst du sie zurück oder nimmst sie auf ein anderes Gerät mit.", Store.all().length)) + '</p><p class="quiet">'
+      + (last ? T("Letzte Sicherung: {0}", dateText(last)) : T("Noch keine Sicherung")) + '</p><button type="button" class="primary" data-do="backup">' + icon("share") + T("Sicherungsdatei speichern") + "</button>"
+      + '<label class="plain file">' + T("Sicherungsdatei laden") + '<input type="file" id="file" accept=".json,.txt,application/json,text/plain"></label>') + '<div id="copies">' + copiesBox() + "</div>"
       + '<details><summary>' + T("Sicherung als Text") + '</summary><p>' + T("Falls Dateien auf deinem Gerät nicht gehen: Kopiere den Text in eine Notiz. Zum Laden fügst du ihn hier wieder ein.") + '</p><p>' + T("Eigene Bilder sind nur in der Sicherungsdatei dabei.") + '</p><form data-form="text"><textarea name="raw" rows="6" aria-label="' + T("Sicherung als Text") + '">'
-      + '</textarea><button type="button" class="plain" data-do="fill">' + T("Meine Titel als Text zeigen") + '</button><button class="plain">' + T("Text laden") + '</button></form></details>'
-      + (demo ? "" : "<h2>" + T("Sprache") + "</h2>" + languages()) + (window.setLook ? "<h2>" + T("Anzeige") + "</h2>" + looks("look", "Aussehen", [["", "Wie das Gerät"], ["light", "Hell"], ["dark", "Dunkel"]])
-        + looks("text", "Schriftgröße", [["", ios ? "Wie das Gerät" : "Normal"], ["1.25", "Groß"], ["1.5", "Sehr groß"]]) + looks("contrast", "Kontrast", [["", "Wie das Gerät"], ["more", "Stark"]])
-        + '<p class="quiet">' + T("„Bewegung reduzieren“ und VoiceOver übernimmt die App von selbst aus den Einstellungen deines Geräts.") + '</p>' : "")
-      + (window.Translate && Translate.able && Translate.installed() ? "<h2>" + T("Übersetzer") + "</h2><p>" + T("Englische Beschreibungen übersetzt die App auf deinem Gerät, mit {0}. Das belegt {1} MB.", out("https://github.com/mozilla/translations", "Firefox Translations"), Translate.size) + '</p><button type="button" class="plain" data-do="no-translate">' + T("Übersetzer entfernen") + "</button>" : "")
-      + '<h2>' + T("Woher die Daten kommen") + '</h2><p>' + (demo ? demo.sources + " Diese private Fassung bringt " + demo.hits.length + " Titel fest mit und fragt beim Suchen niemanden." : T("Beim Suchen geht nur dein Suchwort dorthin. Deine Liste bleibt auf dem Gerät.") + '</p><a class="row" href="' + link("quellen") + '">' + icon("link") + T("Quellen und Lizenzen") + '</a><p class="quiet">' + T("Alle Dienste, von denen Texte, Bilder und Zahlen kommen.")) + "</p>" + (demo ? "" : '<h2>' + T("Version {0}", esc(VERSION.nr)) + "</h2><p>" + T("Neu: {0}.", newsOf(VERSION)) + '</p><button type="button" class="plain" data-do="look">' + T("Nach neuer Version suchen") + '</button>') + "</div>";
+      + '</textarea><button type="button" class="plain" data-do="fill">' + T("Meine Titel als Text zeigen") + '</button><button class="plain">' + T("Text laden") + '</button></form></details>';
+  }
+  // Tägliche Kopien in der App, siehe kopien.js.
+  var copies = null;
+  function loadCopies() {
+    if (demo || !window.Kopien) return;
+    Kopien.days().then(function (d) {
+      copies = d;
+      var box = document.getElementById("copies"), lost = document.getElementById("lost");
+      if (box) box.innerHTML = copiesBox();
+      if (lost) lost.innerHTML = lostBox();
+    }, function () { copies = []; });
+  }
+  function copyButton(d) { return '<button type="button" class="plain" data-do="copy-back" data-v="' + d + '" aria-label="' + T("Kopie vom {0} zurückholen", dateText(d)) + '">' + T("Zurückholen") + "</button>"; }
+  function copiesBox() {
+    if (demo || !window.Kopien) return "";
+    return card("<h2>" + T("Automatische Kopien") + "</h2><p>" + T("Die App merkt sich jeden Tag, an dem du sie öffnest, deine Titel, Listen und Notizen. Die letzten sieben Kopien bleiben. Zurückholen bringt gelöschte Titel wieder, deine neueren Änderungen bleiben.") + '</p><p class="quiet">' + T("Löschst du die App, sind auch diese Kopien weg. Speichere deshalb zusätzlich eine Sicherungsdatei.") + "</p>"
+      + (copies && copies.length ? '<ul class="copies">' + copies.map(function (d) { return "<li><span>" + (d === shift(0) ? T("Heute") : dateText(d)) + "</span>" + copyButton(d) + "</li>"; }).join("") + "</ul>" : '<p class="quiet">' + T("Noch keine Kopie") + "</p>"));
+  }
+  function lostBox() { // die Liste ist leer, aber es gibt noch eine Kopie
+    return copies && copies.length && !Store.all().length ? '<div class="hint"><strong>' + T("Es gibt noch eine Kopie deiner Titel.") + "</strong>" + T("Sie ist vom {0}.", dateText(copies[0])) + "<br>" + copyButton(copies[0]) + "</div>" : "";
+  }
+  function dailyCopy() {
+    if (demo || !window.Kopien || !Store.all().length) return loadCopies();
+    Kopien.daily(shift(0), Store.backupText()).then(loadCopies, loadCopies);
+  }
+  function tellSettings() {
+    var can = window.Notification && navigator.serviceWorker, no = can && Notification.permission === "denied", on = telling();
+    return card("<h2>" + T("In der App") + "</h2><p>" + T("Neue Folgen, Manga-Kapitel und Filmstarts zu deinen Titeln stehen oben auf dem Start und als Zahl am Kalender.") + "</p>")
+      + card("<h2>" + T("Mitteilungen auf dem Gerät") + "</h2><p>" + T("Die App sieht nach, wenn du sie öffnest, und solange sie im Hintergrund offen ist. Ganz geschlossen kann sie nichts melden, dafür bräuchte sie einen eigenen Server.") + "</p>"
+        + (no ? '<p class="quiet">' + T("Du hast Mitteilungen für diese App abgelehnt. Erlaube sie in den Einstellungen deines Geräts.") + "</p>" : !can ? '<p class="quiet">' + T(ios && !standalone ? "Auf iPhone und iPad geht das nur in der App auf dem Home-Bildschirm." : "Dein Browser kann keine Mitteilungen zeigen.") + "</p>"
+          : '<div class="seg looks" role="group" aria-label="' + T("Mitteilungen auf dem Gerät") + '">' + [["", "Aus"], ["1", "An"]].map(function (x) { return '<button type="button" data-do="tell" data-v="' + x[0] + '" aria-pressed="' + (on === !!x[0]) + '">' + T(x[1]) + "</button>"; }).join("") + "</div>"))
+      + card("<h2>" + T("Auch bei geschlossener App") + "</h2><p>" + T("Übernimm bekannte Termine in den Kalender deines Geräts. Er erinnert dich um 9 Uhr am Tag selbst. Manga-Kapitel haben vorher kein Datum und fehlen deshalb.") + '</p><button type="button" class="plain" data-do="ics">' + icon("calendar") + T("In den Kalender meines Geräts") + "</button>");
+  }
+
+  function coverSettings() {
+    var on = Coverquellen.state();
+    function onOff(name, what, v) { return '<div class="seg looks" role="group" aria-label="' + name + '">' + [["", "Aus"], ["1", "An"]].map(function (x) { return '<button type="button" data-do="' + what + '" data-v="' + x[0] + '" aria-pressed="' + (v === !!x[0]) + '">' + T(x[1]) + "</button>"; }).join("") + "</div>"; }
+    return card("<h2>Apple Books, Apple Podcasts</h2><p>" + T("Cover für Bücher, die sonst keines haben, auch nach dem Scannen, dazu neue Bücher und Podcasts. Apple verlangt dabei einen Link zum eigenen Laden.") + "</p>" + onOff("Apple", "apple", on.apple))
+      + card("<h2>MyAnimeList</h2><p>" + T("Cover für Anime und Manga. Sie kommen über Jikan, einen inoffiziellen Dienst, der auch einmal ausfallen kann.") + "</p>" + onOff("MyAnimeList", "mal", on.mal))
+      + card("<h2>TMDB</h2><p>" + T("Plakate für Filme und Serien. Du brauchst einen eigenen kostenlosen Schlüssel. Er bleibt auf diesem Gerät und steht in keiner Sicherung.") + "</p>"
+        + (on.tmdb ? '<p class="quiet">' + (on.bad ? T("TMDB nimmt den Schlüssel nicht mehr an.") : T("Eingeschaltet")) + '</p><button type="button" class="plain" data-do="no-tmdb">' + T("Schlüssel entfernen") + "</button>"
+          : '<form data-form="tmdb"><label>' + T("Schlüssel") + '<input name="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required></label><button class="plain">' + T("Prüfen und einschalten") + "</button></form><p>" + out("https://www.themoviedb.org/settings/api", T("Schlüssel bei TMDB holen")) + "</p>"));
   }
 
   function pageSources() {
@@ -931,13 +1567,16 @@
     var list = [
       ["TVmaze", "https://www.tvmaze.com", "Serien, Anime, Folgen, Sendetermine und Bilder", ["CC BY-SA 4.0", cc + "by-sa/4.0/"]],
       ["MangaBaka", "https://mangabaka.org", "Manga mit Kapitelzahl und Cover", ["CC BY-NC-SA 4.0", cc + "by-nc-sa/4.0/"], T("Enthält Angaben von {0}.", "AniList, Anime-Planet, Kitsu, MangaUpdates, MyAnimeList, Shikimori")],
-      ["Wikidata", "https://www.wikidata.org", "Filme, Spiele, Podcasts, Personen und Bewertungen", zero],
+      ["Wikidata", "https://www.wikidata.org", "Filme, Spiele, Podcasts, Personen, Starttermine und Bewertungen", zero],
       ["Wikipedia", "https://" + LANG + ".wikipedia.org", "Beschreibungen, gekürzt", ["CC BY-SA 4.0", cc + "by-sa/4.0/"]],
       ["Wikimedia Commons", "https://commons.wikimedia.org", "Fotos von Personen und Schriftzüge", null, T("Urheber und Lizenz stehen beim jeweiligen Bild. Den Link findest du auf der Seite der Person oder des Titels.")],
       ["Open Library", "https://openlibrary.org", "Bücher und Buchcover", null],
       ["Deutsche Nationalbibliothek", "https://www.dnb.de", "Deutsche Bücher", zero],
       ["fyyd", "https://fyyd.de", "Podcasts mit Bild", null],
-      ["gpodder.net", "https://gpodder.net", "Podcasts", null]
+      ["gpodder.net", "https://gpodder.net", "Podcasts", null],
+      ["TMDB", "https://www.themoviedb.org", "Plakate, nur wenn du sie einschaltest", null, '<img class="mark" loading="lazy" referrerpolicy="no-referrer" src="https://www.themoviedb.org/assets/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg" alt="TMDB"><span lang="en">This product uses the TMDB API but is not endorsed or certified by TMDB.</span>'],
+      ["Apple Books, Apple Podcasts", "https://books.apple.com/de", "Buchcover, neue Bücher und Podcasts, nur wenn du sie einschaltest", null],
+      ["MyAnimeList, Jikan", "https://jikan.moe", "Anime- und Mangacover, nur wenn du sie einschaltest", null]
     ], parts = [
       ["Firefox Translations", "https://github.com/mozilla/translations", "Übersetzer auf dem Gerät", ["MPL 2.0", "https://www.mozilla.org/MPL/2.0/"]],
       ["Bergamot", "https://github.com/browsermt/bergamot-translator", "Übersetzer auf dem Gerät", ["MPL 2.0", "https://www.mozilla.org/MPL/2.0/"]],
@@ -960,7 +1599,9 @@
   var trail = [], places = {}; // besuchte Seiten und wie weit dort gescrollt war
   function name(p) {
     var part = p.split("/"), o = part[0] === "t" ? Store.get(part[1]) : part[0] === "p" ? findPerson(part[1]) : null;
-    return o ? o.title || o.name : T(part[0] === "k" ? MANY[part[1]] : { alle: T("Alle Medien"), favoriten: T("Favoriten"), neu: T("Titel hinzufügen"), personen: T("Personen"), neues: T("Neues"), heute: T("Was heute?"), jahr: T("Jahresrückblick"), mehr: T("Einstellungen"), quellen: T("Quellen und Lizenzen") }[p] || "");
+    if (part[0] === "l") return (Store.list(part[1]) || { name: T("Listen") }).name;
+    if (part[0] === "e") return T((SECTIONS[part[1]] || SECTIONS.app)[1]);
+    return o ? o.title || o.name : T(part[0] === "k" ? MANY[part[1]] : { alle: T("Alle Medien"), favoriten: T("Favoriten"), neu: T("Titel hinzufügen"), personen: T("Personen"), neues: T("Neuerscheinungen"), kalender: T("Kalender"), listen: T("Listen"), statistik: T("Statistik"), heute: T("Was heute?"), profil: T("Profil"), bild: T("Profil bearbeiten"), jahr: T("Jahresrückblick"), mehr: T("Einstellungen"), quellen: T("Quellen und Lizenzen") }[p] || "");
   }
   // Nach dem Neuzeichnen steht der Fokus wieder auf demselben Knopf, wichtig für VoiceOver und Tastatur.
   function focused() {
@@ -981,7 +1622,7 @@
   function path() {
     try {
       var h = decodeURIComponent(location.hash.slice(1));
-      return h === "start" ? "" : h.replace(/^([ktp])-/, "$1/");
+      return h === "start" ? "" : h.replace(/^([ktpel])-/, "$1/");
     } catch (e) { return ""; }
   }
   // Wird die Seite beim Ausfüllen neu gezeichnet, bleiben die Eingaben stehen.
@@ -1005,7 +1646,8 @@
     if (calmly()) return function () {};
     var at = {}, bars = {}, any = false, page = path();
     each("[data-flip]", function (e) { at[e.getAttribute("data-flip")] = e.getBoundingClientRect(); any = true; });
-    each("[data-bar]", function (e) { bars[e.getAttribute("data-bar")] = e.firstChild.style.width; });
+    each("[data-slide]", function (e) { bars["slide" + e.getAttribute("data-slide")] = getComputedStyle(e).transform; });
+    each("[data-bar]", function (e) { bars[e.getAttribute("data-bar")] = getComputedStyle(e.firstChild).transform; });
     return function () {
       if (path() !== page) return;
       each("[data-flip]", function (e) {
@@ -1013,11 +1655,15 @@
         if (!old) { if (any) e.animate([{ opacity: 0, transform: "translateY(-10px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: EASE }); return; }
         var x = old.left - now.left, y = old.top - now.top;
         if (Math.abs(x) + Math.abs(y) < 2) return;
-        e.animate([{ transform: "translate(" + x + "px," + y + "px)" }, { transform: "none" }], { duration: 340, easing: EASE });
+        e.animate([{ transform: "translate(" + x + "px," + y + "px)" }, { transform: "none" }], { duration: 260, easing: EASE });
+      });
+      each("[data-slide]", function (e) {
+        var was = bars["slide" + e.getAttribute("data-slide")], now = getComputedStyle(e).transform;
+        if (was && was !== now) e.animate([{ transform: was }, { transform: now }], { duration: 240, easing: EASE });
       });
       each("[data-bar]", function (e) {
-        var was = bars[e.getAttribute("data-bar")], now = e.firstChild.style.width;
-        if (was && was !== now) e.firstChild.animate([{ width: was }, { width: now }], { duration: 450, easing: EASE });
+        var was = bars[e.getAttribute("data-bar")], now = getComputedStyle(e.firstChild).transform;
+        if (was && was !== now) e.firstChild.animate([{ transform: was }, { transform: now }], { duration: 300, easing: EASE });
       });
     };
   }
@@ -1033,11 +1679,49 @@
     $main.animate([{ opacity: 0, transform: "translateX(" + slide * 22 + "px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: EASE }).onfinish = function () { root.classList.remove("moving"); };
     slide = 0;
   }
+  // Das angetippte Cover wächst in die Titelseite und beim Zurückgehen wieder an seinen Platz. Ohne View Transitions bleibt enter().
+  var touched = null, growing = 0;
+  function inView(e) { var b = e && e.getBoundingClientRect(); return b && b.width && b.bottom > 0 && b.top < window.innerHeight ? e : null; }
+  function coverOf(id) { return [].filter.call($main.querySelectorAll('[data-cover-of="' + id + '"]'), function (e) { return !e.closest(".glow, .mini") && inView(e); })[0]; }
+  function grow(id, back, go) {
+    var from = back ? inView($main.querySelector(".hero .cover.big")) : touched && $main.contains(touched) ? inView(touched) : null, to, mine, view_;
+    touched = null;
+    if (!id || !from || !document.startViewTransition || calmly()) return go();
+    slide = 0;
+    mine = ++growing;
+    from.style.viewTransitionName = "cover";
+    view_ = document.startViewTransition(function () {
+      from.style.viewTransitionName = "";
+      go();
+      to = mine === growing ? back ? coverOf(id) : $main.querySelector(".hero .cover.big") : null;
+      if (to) to.style.viewTransitionName = "cover";
+    });
+    function end() { if (to && mine === growing) to.style.viewTransitionName = ""; }
+    view_.ready.catch(function () { /* übersprungen */ });
+    view_.finished.then(end, end);
+  }
+  var opened = {};
+  function stagger(p) { // Cover kommen nacheinander, aber nur beim ersten Öffnen einer Seite
+    if (opened[p] || p.indexOf("t/") === 0 || !$main.querySelector(".tile, .go, .stack")) return;
+    opened[p] = true;
+    if (calmly()) return;
+    [".go", ".grid .cell, .grid > .tile, .rows .hit, .stack"].forEach(function (css) {
+      [].slice.call($main.querySelectorAll(css), 0, 12).forEach(function (e, n) {
+        e.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: n * 28, easing: EASE, fill: "backwards" });
+      });
+    });
+  }
+  function swipes() { // Wischreihen bleiben beim Neuzeichnen, wo sie waren
+    var at = {};
+    each("[data-swipe]", function (e) { at[e.getAttribute("data-swipe")] = e.scrollLeft; });
+    return function () { each("[data-swipe]", function (e) { var x = at[e.getAttribute("data-swipe")]; if (x) e.scrollLeft = x; }); };
+  }
   function draw(keep, to) {
-    var moved = keep ? before() : null, p = path(), y = window.pageYOffset, refocus = to === undefined ? focused() : null, refill = keep ? halfDone() : null, part = [p.split("/")[0], p.split("/").slice(1).join("/")];
+    var moved = keep ? before() : null, rolled = keep ? swipes() : null, p = path(), y = window.pageYOffset, refocus = to === undefined ? focused() : null, refill = keep ? halfDone() : null, part = [p.split("/")[0], p.split("/").slice(1).join("/")];
+    if (!keep) { view.order = view.ended = null; }
     drawNav(p);
-    $main.className = part[0];
-    if (p === "neu") { $main.innerHTML = pageAdd(); search(); }
+    $main.className = part[0] || "start";
+    if (p === "neu") { $main.innerHTML = pageAdd(); if (view.way !== "hand") search(); }
     else if (p === "alle") $main.innerHTML = pageAll();
     else if (part[0] === "k" && MANY[part[1]]) $main.innerHTML = pageKind(part[1]);
     else if (part[0] === "t") { $main.innerHTML = pageTitle(part[1]); loadInfo(part[1]); loadEpisodes(part[1]); loadManga(part[1]); loadCast(part[1]); }
@@ -1045,11 +1729,17 @@
     else if (p === "favoriten") $main.innerHTML = pageFavorites();
     else if (p === "personen") { $main.innerHTML = pagePeople(); drawPeople(); }
     else if (p === "neues") { $main.innerHTML = pageNews(); loadNews(); }
+    else if (p === "kalender") { $main.innerHTML = pageCalendar(); loadOwnNews(); if (fresh_().length) { mark("done"); drawNav(p); } }
+    else if (p === "listen") $main.innerHTML = pageLists();
+    else if (part[0] === "l") $main.innerHTML = pageList(part[1]);
+    else if (p === "statistik") $main.innerHTML = pageStats();
+    else if (part[0] === "e") $main.innerHTML = pageProfile(SECTIONS[part[1]] ? part[1] : "app");
     else if (p === "heute") $main.innerHTML = pageToday();
     else if (p === "jahr") $main.innerHTML = pageYear();
-    else if (p === "mehr") $main.innerHTML = pageMore();
+    else if (p === "profil" || p === "mehr") $main.innerHTML = pageProfile();
+    else if (p === "bild") $main.innerHTML = pageProfile("bild");
     else if (p === "quellen") $main.innerHTML = pageSources();
-    else $main.innerHTML = pageStart();
+    else { $main.innerHTML = pageStart(); loadNextUp(); loadRelease("Film"); }
     drawUpdate();
     if (view.find) drawFound();
     if (refill) refill();
@@ -1062,7 +1752,10 @@
       h.focus({ preventScroll: true });
     }
     window.scrollTo(0, keep ? y : to || 0);
-    if (keep) moved(); else enter();
+    checkLogos();
+    sharpen();
+    shrink();
+    if (keep) { rolled(); moved(); } else { enter(); stagger(p); }
   }
 
   // ---------- Neue Versionen ----------
@@ -1085,7 +1778,8 @@
     var old = document.getElementById("update");
     if (old) old.parentNode.removeChild(old);
     if (!fresh) return;
-    $main.insertAdjacentHTML("afterbegin", '<div id="update"><div><strong>' + T("Version {0} ist da", esc(fresh.nr)) + "</strong><span>" + newsOf(fresh) + ". " + T("Deine Titel bleiben erhalten.") + '</span></div><button type="button" class="primary" data-do="update">' + T("Aktualisieren") + '</button></div>');
+    var first = $main.querySelector(".two"); // auf dem Start unter die Bühne
+    (first || $main).insertAdjacentHTML(first ? "afterend" : "afterbegin", '<div id="update"><div><strong>' + T("Version {0} ist da", esc(fresh.nr)) + "</strong><span>" + newsOf(fresh) + ". " + T("Deine Titel bleiben erhalten.") + '</span></div><button type="button" class="primary" data-do="update">' + T("Aktualisieren") + '</button></div>');
   }
   function drawFound() {
     var box = document.getElementById("found"), q = view.find.trim().toLowerCase();
@@ -1131,15 +1825,54 @@
   }
   function full() { toast(T("Speichern ging nicht. Der Speicher der App ist voll oder gesperrt.")); }
   function open(id) { location.hash = link("t/" + id); }
-  function finished(o) { toast(T("{0} ist fertig.", o.title), path() === "t/" + o.id || o.rating ? "" : T("Bewerten"), function () { open(o.id); }); }
+  function finished(o) { toast(T("{0} ist fertig.", o.title), path() === "t/" + o.id || path() === "" || o.rating ? "" : T("Bewerten"), function () { open(o.id); }); }
 
   var actions = {
-    tab: function (b) { view.tab[b.parentNode.getAttribute("data-key")] = b.getAttribute("data-v"); draw(true); },
+    filter: function (b, id, v) { openSheet(T("Filter"), function () { return filterSheet(v); }, "filters"); sheet.key = v; },
+    "pick-filter": function (b, what, v) {
+      if (what === "sort") { pref.sort = v; keepPref(); } else view[what][sheet.key] = v;
+      draw(true);
+      drawSheet();
+    },
+    unfilter: function (b, key, what) { if (what === "sort") { pref.sort = "new"; keepPref(); } else view[what][key] = ""; draw(true); },
+    "close-sheet": function () { closeSheet(); },
+    lists: function (b, id) { openSheet(T("In welche Liste?"), function () { return listsSheet(id); }); },
+    "fill-list": function (b, id) { view.fill = ""; openSheet(T("Titel aufnehmen"), function () { return fillSheet(id); }, "tall"); },
+    "toggle-list": function (b, list, item) { if (!Store.toggleInList(list, item)) return full(); draw(true); drawSheet(); },
+    "remove-list": function (b, id) {
+      var l = Store.removeList(id);
+      location.hash = link("listen");
+      toast(T("{0} ist gelöscht.", l.name), T("Rückgängig"), function () { Store.restoreList(l); draw(true); });
+    },
+    fresh: function (b, id, v) { view.fresh = v; draw(true); if (b.className.indexOf("more") >= 0) window.scrollTo(0, 0); },
+    month: function (b, id, v) {
+      var now = view.month || shift(0).slice(0, 7), p = now.split("-").map(Number), d = new Date(p[0], p[1] - 1 + Number(v), 1);
+      view.month = v === "0" ? "" : iso(d).slice(0, 7);
+      view.dayAt = "";
+      draw(true);
+    },
+    date: function (b, id, v) { view.dayAt = v; draw(true); },
+    range: function (b, id, v) { view.range = v; draw(true); },
+    "share-stats": function (b) { shareStats(b); },
+    noted: function () { mark("done"); draw(true); },
+    ics: function () {
+      var all = ownNews().filter(function (n) { return n.date >= shift(0) && n.o.kind !== "Manga"; });
+      if (!all.length) return toast(T("Zu deinen Titeln ist gerade kein Termin bekannt."));
+      send(new Blob([icsText(all)], { type: "text/calendar" }), "media-manager.ics", "text/calendar");
+    },
+    tell: function (b, id, v) {
+      function set(on) { try { localStorage.setItem(TELL, on ? "1" : ""); } catch (e) { full(); } appBadge(); draw(true); }
+      if (!v) return set(false);
+      Promise.resolve(Notification.requestPermission()).then(function (p) { set(p === "granted"); if (p === "granted") toast(T("Mitteilungen sind eingeschaltet.")); });
+    },
+    apple: function (b, id, v) { if (!Coverquellen.set("apple", !!v)) full(); draw(true); },
     step: function (b, id, v) {
       var was = Store.get(id).state, o = Store.step(id, Number(v));
       if (!o) return full();
+      if (o.state === "Completed" && was !== "Completed" && path() === "") view.ended = id;
       draw(true);
       if (o.state === "Completed" && was !== "Completed") finished(o);
+      else if (path() === "") say(o.title + ", " + place(o));
     },
     episodes: function (b, id) { loadEpisodes(id, true); },
     season: function (b, id, v) { var f = unfold[id] || {}; unfold[id] = { season: f.season === Number(v) ? 0 : Number(v) }; draw(true); },
@@ -1149,11 +1882,13 @@
     state: function (b, id, v) {
       var o = Store.update(id, { state: v });
       if (!o) return full();
-      if (path() === "heute") { view.pick = null; return open(id); }
+      if (id === view.pick) { view.pick = null; return open(id); }
+      if (v === "Completed" && path() === "") view.ended = id;
       draw(true);
       if (v === "Completed") finished(o);
     },
-    rate: function (b, id, v) { if (!Store.update(id, { rating: Store.get(id).rating === Number(v) ? 0 : Number(v) })) full(); draw(true); pop(".stars .on .i", 22); },
+    rows: function (b, id, v) { pref.rows = !!v; keepPref(); draw(true); },
+    rate: function (b, id, v) { if (swiped) return; if (!Store.update(id, { rating: Store.get(id).rating === Number(v) ? 0 : Number(v) })) full(); draw(true); pop(".stars .on .i", 14); },
     fav: function (b, id) {
       var o = Store.update(id, { fav: !Store.get(id).fav });
       if (!o) return full();
@@ -1190,7 +1925,7 @@
     "no-translate": function () { Translate.remove().then(function () { draw(true); toast(T("Der Übersetzer ist entfernt.")); }); },
     back: function () { location.hash = link(trail[trail.length - 2] || ""); },
     later: function () {
-      try { localStorage.setItem("media-manager-later", Date.now() + 1209600000); } catch (e) { /* nicht schlimm */ }
+      try { localStorage.setItem("media-manager-later", Date.now() + 6048e5); } catch (e) { /* nicht schlimm */ }
       draw(true);
     },
     skip: function () {
@@ -1207,9 +1942,11 @@
       setLook();
       draw(true);
     },
-    kind: function (b, id, v) { view.kind = v; draw(); },
+    kind: function (b, id, v) { view.kind = v; draw(true); if (b.className.indexOf("more") >= 0) window.scrollTo(0, 0); },
+    way: function (b, id, v) { view.way = v; draw(true); if (!v) document.getElementById("q").focus(); },
     scan: function () {
-      Scanner.open(icon, function (code) { view.kind = ""; view.q = code; draw(true); say(T("ISBN {0} erkannt, das Buch wird gesucht.", code)); }, function () { var e = document.getElementById("q"); e.focus(); });
+      function search_() { view.way = ""; if (path() !== "neu") location.hash = link("neu"); }
+      Scanner.open(icon, function (code) { search_(); view.kind = ""; view.q = view.scanned = code; draw(true); say(T("ISBN {0} erkannt, das Buch wird gesucht.", code)); }, function () { search_(); draw(true); document.getElementById("q").focus(); });
     },
     literal: function () { view.exact = view.q.trim(); meant = {}; search(); },
     meant: function (b, id, v) {
@@ -1229,27 +1966,30 @@
       if (path() === "personen") drawPeople();
     },
     "person-again": function (b, id) { delete persons[id]; draw(true); },
-    day: function (b, id, v) { view.day = Number(v); draw(true); },
-    "news-again": function () { news.air = {}; news.films = null; draw(true); },
-    add: function (b, id, src) {
-      var h = findHit(src);
+    "news-again": function () { KINDS.forEach(function (k) { if (relBusy[k] === "error") { relBusy[k] = ""; relFail[k] = 0; } }); draw(true); },
+    add: function (b, id, src, scanned) {
+      var h = findHit(src), box = b.closest(".hit, .cell");
       if (!h || b.disabled) return;
       b.disabled = true;
       Sources.details(h).then(function (full_) {
         var o = Store.bySrc(src) || Store.bySrc(full_.src) || Store.add(full_);
         if (!o) { b.disabled = false; return full(); }
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+        fly(box && box.querySelector(".cover"), scanned);
         if (path() === "neu") drawHits(); else draw(true);
-        toast(T("{0} steht jetzt auf deiner Watchlist.", o.title), T("Öffnen"), function () { open(o.id); });
+        if (scanned) toast(T("{0} steht jetzt auf deiner Watchlist.", o.title), T("Rückgängig"), function () { Store.remove(o.id); draw(true); });
+        else toast(T("{0} steht jetzt auf deiner Watchlist.", o.title), T("Öffnen"), function () { open(o.id); });
       });
     },
+    "no-tmdb": function () { Coverquellen.set("tmdb", ""); draw(true); },
+    mal: function (b, id, v) { if (!Coverquellen.set("mal", !!v)) full(); draw(true); },
+    figure: function (b, id, v) { if (!Profil.set({ pic: v })) full(); draw(true); pop(".who-am-i .avatar"); },
+    tone: function (b, id, v) { if (!Profil.set({ tone: v })) full(); draw(true); },
+    "no-photo": function () { Own.set("profil", "").then(function () { if (Profil.get().pic === "foto") Profil.set({ pic: "fuchs" }); draw(true); }, full); },
     mood: function (b, id, v) { view.mood.kind = v; view.pick = null; draw(true); },
     short: function (b, id, v) { view.mood.short = !!v; view.pick = null; draw(true); },
-    "again-pick": function () {
-      var old = view.pick, n = 0;
-      do { view.pick = null; pageToday(); } while (view.pick === old && ++n < 40);
-      draw(true);
-    },
+    "again-pick": function () { deal(); },
+    ended: function () { view.ended = null; draw(true); },
     story: function (b, id, v) {
       if (reviewDue() === v) try { localStorage.setItem("media-manager-rueckblick", v); } catch (e) { /* dann eben noch einmal */ }
       Rueckblick.open({ esc: esc, icon: icon, cover: cover, many: MANY, date: dateText, calmly: calmly, amount: function (text, one, many, n) { return T("{0} " + (n === 1 ? one : many), text); } }, Store.all(), v);
@@ -1285,6 +2025,10 @@
         toast(T("Das ging nicht. Prüfe die Internetverbindung und versuch es noch einmal."));
       });
     },
+    "copy-back": function (b, id, v) {
+      b.disabled = true;
+      Kopien.get(v).then(function (raw) { load(raw); }, function () { b.disabled = false; toast(T("Diese Kopie ließ sich nicht lesen.")); });
+    },
     "no-picture": function (b, id) { view.picture = { id: id, data: "" }; drawPicture(id); },
     fill: function (b) { var t = b.form.elements.raw; t.value = Store.backupText(); t.focus(); t.select(); },
     backup: function () {
@@ -1312,6 +2056,7 @@
       var o = Store.get(i.id) || Store.bySrc(i.src);
       return o && !Own.get(o.id) ? Own.set(o.id, d.pictures[i.id]) : null;
     });
+    if (Own.valid(d.pictures.profil) && !Own.get("profil")) jobs.push(Own.set("profil", d.pictures.profil));
     Promise.all(jobs).then(function () { draw(true); }, function () { draw(true); toast(T("Nicht alle eigenen Bilder ließen sich speichern. Der Speicher ist voll oder gesperrt.")); });
   }
   function load(raw) {
@@ -1327,28 +2072,34 @@
     var b = e.target.closest ? e.target.closest("[data-do]") : null;
     var here = e.target.closest ? e.target.closest("nav a[aria-current]") : null;
     if (here && here.getAttribute("href") === location.hash) window.scrollTo(0, 0); // noch einmal auf denselben Bereich tippen: nach oben
+    var way = e.target.closest ? e.target.closest('a[href^="#t-"]') : null;
+    touched = way ? way.querySelector(".cover") : null;
     if (b && !b.disabled) actions[b.getAttribute("data-do")](b, b.getAttribute("data-id"), b.getAttribute("data-v"));
   });
   document.addEventListener("input", function (e) {
     var t = e.target;
     if (t.id === "find") { view.find = t.value; drawFound(); }
+    else if (t.id === "fill") { view.fill = t.value; drawSheet(); }
     else if (t.id === "who") { view.who = t.value; findPeople(); }
     else if (t.id === "q") {
       view.q = t.value;
-      var name = document.querySelector(".hand [name=title]");
-      if (name) name.value = view.q;
+      view.scanned = "";
       clearTimeout(timer);
       timer = setTimeout(search, 300);
-    } else if (t.getAttribute("data-type") === "note") { if (!Store.update(t.getAttribute("data-id"), { note: t.value })) full(); }
+    } else if (t.getAttribute("data-type") === "my-name") { if (!Profil.set({ name: t.value })) full(); }
+    else if (t.getAttribute("data-type") === "note") { if (!Store.update(t.getAttribute("data-id"), { note: t.value })) full(); }
   });
   // „Suchen“ auf der Tastatur blendet sie aus, damit man die Treffer sieht.
   document.addEventListener("keydown", function (e) { if ((e.key === "Enter" || e.keyCode === 13) && e.target.type === "search") e.target.blur(); });
   document.addEventListener("change", function (e) {
     var t = e.target, what = t.getAttribute("data-change"), id = t.getAttribute("data-id");
-    if (what === "genre") { view.genre[t.getAttribute("data-key")] = t.value; draw(true); }
-    else if (what === "now") actions.step(t, id, (parseInt(t.value, 10) || 0) - Store.get(id).now);
+    if (what === "now") actions.step(t, id, (parseInt(t.value, 10) || 0) - Store.get(id).now);
     else if (what === "picture" && t.files[0]) {
       Own.read(t.files[0]).then(function (data) { view.picture = { id: id, data: data }; drawPicture(id); say(T("Bild ausgewählt")); },
+        function () { t.value = ""; toast(T("Dieses Bild ließ sich nicht lesen. Nimm ein anderes, zum Beispiel ein Foto oder Bildschirmfoto.")); });
+    }
+    else if (what === "my-photo" && t.files[0]) {
+      Own.read(t.files[0]).then(function (data) { return Own.set("profil", data); }).then(function () { Profil.set({ pic: "foto" }); draw(true); pop(".who-am-i .avatar"); say(T("Bild ausgewählt")); },
         function () { t.value = ""; toast(T("Dieses Bild ließ sich nicht lesen. Nimm ein anderes, zum Beispiel ein Foto oder Bildschirmfoto.")); });
     }
     else if (what === "place") putAt(id, Number(t.value));
@@ -1370,6 +2121,23 @@
     if (!what) return;
     e.preventDefault();
     if (what === "text") return load(el.raw.value);
+    if (what === "rename") { if (!Store.changeList(f.getAttribute("data-id"), { name: el.name.value })) return full(); draw(); return toast(T("Gespeichert.")); }
+    if (what === "list") {
+      var first = f.getAttribute("data-id"), list_ = Store.addList(el.name.value, first);
+      if (!list_) return full();
+      draw(true);
+      if (sheet) drawSheet(); else location.hash = link("l/" + list_.id);
+      return;
+    }
+    if (what === "tmdb") { // erst prüfen, dann merken
+      var key = el.key.value.trim();
+      if (!key) return;
+      return Coverquellen.test(key).then(function () {
+        if (!Coverquellen.set("tmdb", key)) full();
+        draw(true);
+        toast(T("TMDB ist eingeschaltet."));
+      }, function (e) { toast(T(e.status === 401 ? "TMDB nimmt diesen Schlüssel nicht an." : "TMDB ist gerade nicht erreichbar.")); });
+    }
     var o = { title: el.title.value.trim(), kind: el.kind.value, year: el.year.value.trim(), total: el.total.value, where: el.where.value.trim(), cover: el.cover.value.trim(), link: el.link.value.trim(),
       genres: el.genres.value.split(",").map(function (g) { return UNT(g.trim()); }).filter(Boolean) };
     if (!o.title) return toast(T("Gib einen Titel ein."));
@@ -1382,6 +2150,100 @@
       else { if (f.parentNode) f.parentNode.open = false; draw(true); toast(T("Gespeichert.") + but); }
     });
   });
+  // Rangliste durch Ziehen am Griff sortieren. Pfeile und Platzzahl bleiben für Tastatur und VoiceOver.
+  document.addEventListener("pointerdown", function (e) {
+    var grip = e.target.closest && e.target.closest("[data-grip]"), row, all, boxes, from, to, y, lead, at, frame, touch = e.pointerId;
+    if (!grip || e.button > 0) return;
+    e.preventDefault();
+    row = grip.parentNode;
+    all = [].slice.call(row.parentNode.querySelectorAll("[data-flip]"));
+    from = to = all.indexOf(row);
+    at = e.clientY;
+    y = at + window.pageYOffset;
+    boxes = all.map(function (r) { var b = r.getBoundingClientRect(); return { top: b.top + window.pageYOffset, height: b.height }; });
+    row.classList.add("held");
+    function place() {
+      var by = at + window.pageYOffset - y, middle = boxes[from].top + boxes[from].height / 2 + by;
+      to = from;
+      boxes.forEach(function (b, n) { if (n < from && middle < b.top + b.height / 2) to = Math.min(to, n); if (n > from && middle > b.top + b.height / 2) to = n; });
+      row.style.transform = "translateY(" + by + "px) scale(1.02)";
+      all.forEach(function (r, n) { if (n !== from) r.style.transform = n > from && n <= to ? "translateY(" + -boxes[from].height + "px)" : n < from && n >= to ? "translateY(" + boxes[from].height + "px)" : ""; });
+    }
+    function roll() { // nah am Rand läuft die Seite mit
+      var edge = at < 90 ? at - 90 : at > window.innerHeight - 140 ? at - window.innerHeight + 140 : 0;
+      if (edge) { window.scrollBy(0, edge / 7); place(); }
+      frame = requestAnimationFrame(roll);
+    }
+    function move(m) { if (m.pointerId === touch) { at = m.clientY; place(); } }
+    function stop(m) {
+      if (m.pointerId !== touch) return;
+      cancelAnimationFrame(frame);
+      ["pointermove", "pointerup", "pointercancel"].forEach(function (n, i) { document.removeEventListener(n, i ? stop : move); });
+      if (m.type === "pointerup" && to !== from) drop(row.getAttribute("data-flip"), all.slice(from, to + 1).map(rankOf), rankOf(all[to]), to > from);
+      if (document.body.contains(row)) draw(true); // bewegt alles von der jetzigen Stelle an seinen Platz
+    }
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", stop);
+    document.addEventListener("pointercancel", stop);
+    frame = requestAnimationFrame(roll);
+  });
+  function rankOf(row) { return Store.get(row.getAttribute("data-flip")).rank; }
+  function drop(id, between, place, down) { // ohne Lücke dazwischen rücken die anderen auf, sonst nicht
+    var closed = between.every(function (n, i) { return !i || n === between[i - 1] + 1; }), o = Store.get(id);
+    Store.placeRank(id, Math.min(50, down && !closed ? place + 1 : place));
+    say(T("{0}: Platz {1}", o.title, o.rank));
+  }
+  // Sterne durch Wischen: Der Finger zieht die Bewertung mit, gespeichert wird beim Loslassen.
+  var swiped = false;
+  document.addEventListener("pointerdown", function (e) {
+    var row = e.target.closest && e.target.closest(".stars"), x = e.clientX, y = e.clientY, n = 0;
+    swiped = false;
+    if (!row || e.button > 0) return;
+    var all = [].slice.call(row.querySelectorAll("button")), id = all[0].getAttribute("data-id"), head = document.getElementById("rated");
+    function move(m) {
+      if (!swiped && (Math.abs(m.clientX - x) < 8 || Math.abs(m.clientX - x) < Math.abs(m.clientY - y))) return;
+      swiped = true;
+      var next = 0;
+      all.forEach(function (b, i) { // bei großer Schrift stehen die Sterne in zwei Zeilen
+        var r = b.getBoundingClientRect(), line = m.clientY >= r.top || r.top === all[0].getBoundingClientRect().top;
+        if (line && (m.clientX >= r.left || m.clientY > r.bottom && r.bottom < all[9].getBoundingClientRect().top)) next = i + 1;
+      });
+      if (Math.max(1, next) === n) return;
+      n = Math.max(1, next);
+      all.forEach(function (b, i) { b.className = i < n ? "on" : ""; });
+      if (head) head.textContent = T("Bewertung: {0} von 10", n);
+    }
+    function stop(m) {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", stop);
+      document.removeEventListener("pointercancel", stop);
+      if (!swiped) return;
+      setTimeout(function () { swiped = false; }, 60); // der Klick danach zählt nicht als Tipp
+      if (n && m.type === "pointerup") { if (!Store.update(id, { rating: n })) full(); say(T("Bewertung: {0} von 10", n)); }
+      draw(true);
+    }
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", stop);
+    document.addEventListener("pointercancel", stop);
+  });
+  // Kopf der Titelseite: wird beim Scrollen kleiner, danach steht oben eine schmale Leiste.
+  var scrolling = false;
+  window.addEventListener("scroll", function () {
+    if (scrolling) return;
+    scrolling = true;
+    requestAnimationFrame(shrink);
+  }, { passive: true });
+  function shrink() {
+    scrolling = false;
+    var mini = $main.querySelector(".mini"), hero = $main.querySelector(".hero"), y = window.pageYOffset, big, t;
+    if (!mini) return;
+    mini.classList.toggle("show", y > hero.offsetHeight - 110);
+    if (calmly()) return;
+    big = hero.querySelector(".cover.big");
+    t = Math.max(0, Math.min(1, y / (hero.offsetHeight * .7)));
+    big.style.transform = t ? "translateY(" + (t * 70).toFixed(1) + "px) scale(" + (1 - t * .45).toFixed(3) + ")" : "";
+  }
+
   // Fehlende Cover ausblenden, dann bleibt die Farbfläche mit dem Titel. Danach noch ein paar Mal versuchen,
   // weil Wikimedia manchmal bremst oder die Verbindung kurz weg war.
   var missing = [];
@@ -1431,7 +2293,7 @@
     caches.open("bilder-1").then(function (c) {
       return c.keys().then(function (keys) {
         var mine = {}, spare = [];
-        Store.all().forEach(function (o) { if (o.cover) mine[o.cover] = 1; if (o.logo) mine[logoUrl(o.logo)] = 1; });
+        Store.all().forEach(function (o) { var more = window.Coverquellen && Coverquellen.known(o); if (more) mine[more] = 1; if (o.cover) mine[o.cover] = 1; if (o.logo) mine[logoUrl(o.logo)] = 1; });
         spare = keys.filter(function (k) { return !mine[k.url]; });
         keys.forEach(function (k) { delete mine[k.url]; });
         if (navigator.serviceWorker && navigator.serviceWorker.controller) storeCovers(Object.keys(mine));
@@ -1465,6 +2327,7 @@
   window.addEventListener("hashchange", function () {
     if (window.Rueckblick) Rueckblick.close();
     if (window.Scanner) Scanner.close();
+    closeSheet();
     var p = path(), last = trail[trail.length - 1], back = trail[trail.length - 2] === p;
     if (p === last) return;
     places[last] = window.pageYOffset;
@@ -1474,9 +2337,10 @@
     view.sorting = "";
     document.body.classList.remove("finding");
     slide = back ? -1 : 1;
-    draw(false, back ? places[p] : 0); // beim Zurückgehen wieder an dieselbe Stelle
+    // beim Zurückgehen wieder an dieselbe Stelle
+    grow((back ? last : p).indexOf("t/") === 0 && (back ? last : p).slice(2), back, function () { draw(false, back ? places[p] : 0); });
   });
-  window.addEventListener("storage", function () { Store.reload(); draw(true); });
+  window.addEventListener("storage", function () { Store.reload(); Profil.reload(); if (!typing()) draw(true); });
   if (!demo && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(function () {});
   // Apps auf dem Home-Bildschirm bleiben oft tagelang offen, deshalb auch beim Zurückkehren nachsehen.
   if (!demo) {
@@ -1496,7 +2360,7 @@
   if (Own) Own.ready.then(function () {
     var ids = Object.keys(Own.all());
     // Bilder gelöschter Titel erst beim nächsten Start wegräumen, solange geht „Rückgängig“.
-    ids.filter(function (id) { return !Store.get(id); }).forEach(function (id) { Own.set(id, "").catch(function () {}); });
+    ids.filter(function (id) { return id !== "profil" && !Store.get(id); }).forEach(function (id) { Own.set(id, "").catch(function () {}); });
     if (ids.length) draw(true);
   });
   offerReview();
@@ -1510,11 +2374,13 @@
       document.body.appendChild(s);
     });
   }, 60);
-  // 1.27 konnte Filmcover von TMDB holen. Reste davon löschen, auch den Schlüssel.
+  // Rest aus 1.27, der Schlüssel liegt jetzt bei „media-manager-cover“.
   try { localStorage.removeItem("media-manager-tmdb"); localStorage.removeItem("media-manager-filmcover"); } catch (e) { /* Speicher gesperrt */ }
-  if (window.caches && !demo) caches.open("bilder-1").then(function (c) {
-    return c.keys().then(function (keys) { keys.forEach(function (k) { if (k.url.indexOf("https://image.tmdb.org/") === 0) c.delete(k, { ignoreVary: true }); }); });
-  }).catch(function () {});
   setTimeout(fillLogos, 3000);
+  dailyCopy();
   setTimeout(loadOwnNews, 2000);
+  setInterval(loadOwnNews, 3600000); // jeder Titel wird höchstens alle sechs Stunden gefragt
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { dailyCopy(); loadOwnNews(); if (path() === "") newsChanged(); drawNav(path()); } });
+  var wasWide = wide();
+  window.addEventListener("resize", function () { if (wide() !== wasWide && !typing()) { wasWide = wide(); draw(true); } });
 })();
