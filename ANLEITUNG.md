@@ -23,7 +23,7 @@ So veröffentlichst du sie wieder:
 
 1. In `zugang.js` in der zweiten Zeile `true` durch `false` ersetzen: `var PRIVAT = false;`
 2. In `version.js` und `sw.js` die Nummern erhöhen, wie unten beschrieben.
-3. In `README.md` den Kasten ganz oben und die Sätze zur privaten Testphase anpassen, dazu die Kurzbeschreibung rechts auf der Projektseite (Zahnrad neben „About“).
+3. In `README.md` den Titel, den Kasten ganz oben und die Sätze zur privaten Testphase anpassen, dazu die Kurzbeschreibung rechts auf der Projektseite (Zahnrad neben „About“).
 
 Mit `true` wird sie genauso wieder privat. Auf einem neuen Gerät erst den Code eingeben, dann unter „Profil“, „Sicherung“ deine Datei laden.
 

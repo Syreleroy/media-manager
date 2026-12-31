@@ -1,4 +1,4 @@
-# Media Manager
+# Media Manager (private Testphase)
 
 > [!NOTE]
 > **Private Testphase:** Diese App wird gerade nur getestet und ist noch nicht veröffentlicht. Sie lässt sich nur mit Zugangscode öffnen.
