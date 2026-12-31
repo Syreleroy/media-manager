@@ -159,7 +159,7 @@
     var on = goingOn(), hero = on[0] || Store.all().slice().sort(recent)[0], rest = on.slice(1, 13);
     var html = head(T("Start"), "", "", Store.all().length);
     if (demo && demo.waiting() && !Store.all().length) return html + install();
-    if (!Store.all().length) return html + install() + empty(T("Noch keine Titel"), T("Füge den ersten Film, die erste Serie oder ein Buch hinzu. Hast du eine Sicherungsdatei, kannst du sie in den Einstellungen laden.")) + '<div id="cinema">' + cinemaRow() + "</div>";
+    if (!Store.all().length) return html + install() + empty(T("Noch keine Titel"), T("Füge den ersten Film, die erste Serie oder ein Buch hinzu. Hast du eine Sicherungsdatei, kannst du sie in den Einstellungen laden.")) + '<div id="lost">' + lostBox() + "</div>" + '<div id="cinema">' + cinemaRow() + "</div>";
     html += '<div id="fresh">' + freshBox() + '</div><div class="two start">' + stage(hero) + '<div id="soon">' + soonBox() + "</div></div>" + install() + reminder();
     if (rest.length) html += "<h2>" + T("Weiterschauen") + '</h2><div class="swipe going" data-swipe="going">' + rest.map(going).join("") + "</div>";
     html += '<div class="done-now">' + Store.all().filter(function (o) { return o.id === view.ended || ended(o); }).sort(recent).slice(0, 3).map(endBox).join("") + "</div>";
@@ -241,14 +241,14 @@
       ? T("Tippe in Safari auf Teilen und dann auf „Zum Home-Bildschirm“. Die App auf dem Home-Bildschirm hat ihre eigene Liste, trage deine Titel deshalb dort ein.")
       : T("Öffne das Menü deines Browsers und wähle „App installieren“ oder „Zum Startbildschirm hinzufügen“.")) + "</div>";
   }
-  // Die Titel liegen nur auf dem Gerät. Nach zwei Wochen ohne Sicherung einmal daran erinnern, danach jeden Monat.
+  // Die Titel liegen nur auf dem Gerät. Ist die letzte Sicherungsdatei über eine Woche alt und hat sich etwas geändert, daran erinnern.
   function reminder() {
     var last = Store.lastBackup(), late = 0, all = Store.all(), now = Date.now();
     try { late = Number(localStorage.getItem("media-manager-later")) || 0; } catch (e) { /* Speicher gesperrt */ }
     if (demo || late > now || !all.length) return "";
-    if (last ? now - new Date(last).getTime() < 2592000000 : now - Math.min.apply(null, all.map(function (i) { return i.added; })) < 1209600000) return "";
+    if (last ? now - new Date(last).getTime() < 6912e5 || !all.some(function (i) { return i.changed > new Date(last).getTime() + 864e5; }) : now - Math.min.apply(null, all.map(function (i) { return i.added; })) < 2592e5) return "";
     return '<div class="hint"><strong>' + T("Sichere deine Titel") + '</strong>' + (last ? T("Die letzte Sicherung ist vom {0}.", dateText(last)) : T("Es gibt noch keine Sicherung.")) + " " + T("Deine Titel liegen nur auf diesem Gerät.") + "<br>"
-      + '<a class="plain" href="' + link("e/sicherung") + '">' + T("Zur Sicherung") + '</a> <button type="button" class="more" data-do="later">' + T("Später") + '</button></div>';
+      + '<button type="button" class="primary" data-do="backup">' + icon("save") + T("Jetzt sichern") + '</button> <button type="button" class="more" data-do="later">' + T("Später") + '</button></div>';
   }
   function empty(head, body) {
     return '<div class="empty"><h2>' + head + "</h2><p>" + body + '</p><a class="primary" href="' + link("neu") + '">' + icon("plus") + T("Titel hinzufügen") + "</a></div>";
@@ -1465,6 +1465,7 @@
   function pageProfile(which) { // which: Bereich der Einstellungen, "bild" oder nichts
     var me = Profil.get(), at = which || (wide() ? "darstellung" : ""), all = Store.all();
     var side = '<div class="side"><div class="who-am-i"><a href="' + link("bild") + '" aria-label="' + T("Profilbild ändern") + '">' + Profil.avatar("huge") + "</a><div>" + (which ? "<strong>" : "<h1>") + (me.name ? esc(me.name) : T("Mein Profil")) + (which ? "</strong>" : "</h1>") + '<a class="more" href="' + link("bild") + '">' + T("Profil bearbeiten") + "</a></div></div>"
+      + '<button type="button" class="plain backup" data-do="backup">' + icon("save") + "<span>" + T("Jetzt sichern") + "<small>" + (Store.lastBackup() ? T("Letzte Sicherung: {0}", dateText(Store.lastBackup())) : T("Noch keine Sicherung")) + "</small></span></button>"
       + '<div class="menu"><h6>' + T("Meine Sachen") + "</h6>" + '<div class="mob">' + row("listen", "rows", T("Listen"), Store.lists().length || "") + row("statistik", "chart", T("Statistik"), "") + row("favoriten", "heart", T("Favoriten"), all.filter(function (i) { return i.fav; }).length || "") + "</div>"
       + (demo ? "" : row("personen", "Person", T("Personen"), Store.people().length || "")) + row("jahr", "trophy", T("Jahresrückblick"), "") + "<h6>" + T("Einstellungen") + "</h6>"
       + sectionList().map(function (k) { return row("e/" + k, SECTIONS[k][0], T(SECTIONS[k][1]), "", k === at); }).join("") + "</div></div>";
@@ -1514,9 +1515,33 @@
     return card("<p>" + (demo ? "Deine Titel sind in deinem Claude-Konto gespeichert. Du siehst sie auf jedem Gerät, auf dem du angemeldet bist. Mit einer Sicherungsdatei hast du zusätzlich eine eigene Kopie."
         : T("Deine {0} Titel liegen nur in dieser App. Wenn du die App löschst, sind sie weg. Mit einer Sicherungsdatei holst du sie zurück oder nimmst sie auf ein anderes Gerät mit.", Store.all().length)) + '</p><p class="quiet">'
       + (last ? T("Letzte Sicherung: {0}", dateText(last)) : T("Noch keine Sicherung")) + '</p><button type="button" class="primary" data-do="backup">' + icon("share") + T("Sicherungsdatei speichern") + "</button>"
-      + '<label class="plain file">' + T("Sicherungsdatei laden") + '<input type="file" id="file" accept=".json,.txt,application/json,text/plain"></label>')
+      + '<label class="plain file">' + T("Sicherungsdatei laden") + '<input type="file" id="file" accept=".json,.txt,application/json,text/plain"></label>') + '<div id="copies">' + copiesBox() + "</div>"
       + '<details><summary>' + T("Sicherung als Text") + '</summary><p>' + T("Falls Dateien auf deinem Gerät nicht gehen: Kopiere den Text in eine Notiz. Zum Laden fügst du ihn hier wieder ein.") + '</p><p>' + T("Eigene Bilder sind nur in der Sicherungsdatei dabei.") + '</p><form data-form="text"><textarea name="raw" rows="6" aria-label="' + T("Sicherung als Text") + '">'
       + '</textarea><button type="button" class="plain" data-do="fill">' + T("Meine Titel als Text zeigen") + '</button><button class="plain">' + T("Text laden") + '</button></form></details>';
+  }
+  // Tägliche Kopien in der App, siehe kopien.js.
+  var copies = null;
+  function loadCopies() {
+    if (demo || !window.Kopien) return;
+    Kopien.days().then(function (d) {
+      copies = d;
+      var box = document.getElementById("copies"), lost = document.getElementById("lost");
+      if (box) box.innerHTML = copiesBox();
+      if (lost) lost.innerHTML = lostBox();
+    }, function () { copies = []; });
+  }
+  function copyButton(d) { return '<button type="button" class="plain" data-do="copy-back" data-v="' + d + '" aria-label="' + T("Kopie vom {0} zurückholen", dateText(d)) + '">' + T("Zurückholen") + "</button>"; }
+  function copiesBox() {
+    if (demo || !window.Kopien) return "";
+    return card("<h2>" + T("Automatische Kopien") + "</h2><p>" + T("Die App merkt sich jeden Tag, an dem du sie öffnest, deine Titel, Listen und Notizen. Die letzten sieben Kopien bleiben. Zurückholen bringt gelöschte Titel wieder, deine neueren Änderungen bleiben.") + '</p><p class="quiet">' + T("Löschst du die App, sind auch diese Kopien weg. Speichere deshalb zusätzlich eine Sicherungsdatei.") + "</p>"
+      + (copies && copies.length ? '<ul class="copies">' + copies.map(function (d) { return "<li><span>" + (d === shift(0) ? T("Heute") : dateText(d)) + "</span>" + copyButton(d) + "</li>"; }).join("") + "</ul>" : '<p class="quiet">' + T("Noch keine Kopie") + "</p>"));
+  }
+  function lostBox() { // die Liste ist leer, aber es gibt noch eine Kopie
+    return copies && copies.length && !Store.all().length ? '<div class="hint"><strong>' + T("Es gibt noch eine Kopie deiner Titel.") + "</strong>" + T("Sie ist vom {0}.", dateText(copies[0])) + "<br>" + copyButton(copies[0]) + "</div>" : "";
+  }
+  function dailyCopy() {
+    if (demo || !window.Kopien || !Store.all().length) return loadCopies();
+    Kopien.daily(shift(0), Store.backupText()).then(loadCopies, loadCopies);
   }
   function tellSettings() {
     var can = window.Notification && navigator.serviceWorker, no = can && Notification.permission === "denied", on = telling();
@@ -1900,7 +1925,7 @@
     "no-translate": function () { Translate.remove().then(function () { draw(true); toast(T("Der Übersetzer ist entfernt.")); }); },
     back: function () { location.hash = link(trail[trail.length - 2] || ""); },
     later: function () {
-      try { localStorage.setItem("media-manager-later", Date.now() + 1209600000); } catch (e) { /* nicht schlimm */ }
+      try { localStorage.setItem("media-manager-later", Date.now() + 6048e5); } catch (e) { /* nicht schlimm */ }
       draw(true);
     },
     skip: function () {
@@ -1999,6 +2024,10 @@
         b.disabled = false;
         toast(T("Das ging nicht. Prüfe die Internetverbindung und versuch es noch einmal."));
       });
+    },
+    "copy-back": function (b, id, v) {
+      b.disabled = true;
+      Kopien.get(v).then(function (raw) { load(raw); }, function () { b.disabled = false; toast(T("Diese Kopie ließ sich nicht lesen.")); });
     },
     "no-picture": function (b, id) { view.picture = { id: id, data: "" }; drawPicture(id); },
     fill: function (b) { var t = b.form.elements.raw; t.value = Store.backupText(); t.focus(); t.select(); },
@@ -2348,9 +2377,10 @@
   // Rest aus 1.27, der Schlüssel liegt jetzt bei „media-manager-cover“.
   try { localStorage.removeItem("media-manager-tmdb"); localStorage.removeItem("media-manager-filmcover"); } catch (e) { /* Speicher gesperrt */ }
   setTimeout(fillLogos, 3000);
+  dailyCopy();
   setTimeout(loadOwnNews, 2000);
   setInterval(loadOwnNews, 3600000); // jeder Titel wird höchstens alle sechs Stunden gefragt
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) { loadOwnNews(); if (path() === "") newsChanged(); drawNav(path()); } });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { dailyCopy(); loadOwnNews(); if (path() === "") newsChanged(); drawNav(path()); } });
   var wasWide = wide();
   window.addEventListener("resize", function () { if (wide() !== wasWide && !typing()) { wasWide = wide(); draw(true); } });
 })();

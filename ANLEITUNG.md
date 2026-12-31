@@ -6,6 +6,22 @@ Diese Anleitung ist für dich oder eine Person, die dir hilft. Du brauchst dafü
 
 Die App liegt bei GitHub Pages: https://syreleroy.github.io/media-manager/. Sie kostet nichts und hängt nicht an Claude. Deine Titel liegen nur auf deinen Geräten, deshalb ist die Sicherungsdatei wichtig: „Profil“, „Einstellungen“, dann „Sicherungsdatei speichern“.
 
+## Eine fertige Änderung online stellen (Pull Request)
+
+1. Speichere in der App zuerst eine Sicherungsdatei.
+2. Öffne https://github.com/Syreleroy/media-manager/pulls, melde dich an und tippe auf den Pull Request.
+3. Tippe unten auf „Merge pull request“ und dann auf „Confirm merge“.
+4. Warte etwa zwei Minuten und öffne die App. Oben steht dann „Version … ist da“. Tippe auf „Aktualisieren“.
+
+Das kostet nichts und geht auch am Handy im Browser.
+
+## Deine Titel sichern
+
+- **Von selbst:** Die App legt jeden Tag, an dem du sie öffnest, eine Kopie an und behält die letzten sieben. Du findest sie unter „Profil“, „Sicherung“.
+- **Mit einem Knopf:** „Profil“, dann „Jetzt sichern“. Lege die Datei in iCloud Drive, Google Drive oder schick sie dir selbst per Mail. Die App erinnert dich jede Woche daran, wenn sich etwas geändert hat.
+- **Wichtig:** Lösche die App nicht vom Home-Bildschirm. Dann sind Titel und automatische Kopien weg, nur die Datei hilft noch.
+- **Neues Handy:** App installieren, „Profil“, „Sicherung“, „Sicherungsdatei laden“.
+
 ## Etwas ändern, ohne Programme zu installieren
 
 1. Öffne https://github.com/Syreleroy/media-manager und melde dich an.
@@ -33,6 +49,7 @@ Auf der Projektseite auf die Zahl der „Commits“ tippen, die letzte gute Fass
 | `sources.js` | Suche bei TVmaze, MangaBaka, Wikidata, Open Library, Nationalbibliothek und Podcast-Verzeichnissen |
 | `scanner.js`, `strichcode.js` | ISBN-Scanner |
 | `rueckblick.js` | Jahresrückblick |
+| `kopien.js` | Tägliche automatische Kopien der Titelliste |
 | `pictures.js` | Eigene Bilder |
 | `profil.js` | Name, Figuren und Farben für das Profilbild |
 | `coverquellen.js` | Cover von TMDB, MyAnimeList und Apple Books, alles anfangs aus |
@@ -55,17 +72,15 @@ Auf der Projektseite auf die Zahl der „Commits“ tippen, die letzte gute Fass
 
 ## Am Computer ausprobieren, bevor es online geht
 
-Im Ordner `app` ein Terminal öffnen und `python3 -m http.server 8000` starten. Danach zeigt http://localhost:8000 die App. Ein Doppelklick auf `index.html` reicht nicht.
-
-## Die Tests
-
-Der Ordner `tests` enthält die Prüfungen aus der Entwicklung. Sie brauchen Node, Chrome und `puppeteer-core`. Die Ordnernamen am Anfang jeder Datei (`/home/user/app`, `/tmp/…`) müssen an den eigenen Computer angepasst werden, sie laufen nicht sofort.
+Das Projekt bei GitHub über „Code“, „Download ZIP“ herunterladen und entpacken. Im entpackten Ordner ein Terminal öffnen und `python3 -m http.server 8000` starten. Danach zeigt http://localhost:8000 die App. Ein Doppelklick auf `index.html` reicht nicht.
 
 ## Wenn etwas kaputtgeht
 
 - **Suche findet nichts mehr:** Wahrscheinlich hat ein Dienst seine Adresse geändert. Die Abfragen stehen in `sources.js`.
 - **Cover fehlen:** Meist ist der Dienst kurz weg. Die App versucht es von selbst wieder.
 - **Update kommt nicht an:** Zahl in `sw.js` vergessen, oder App einmal ganz schließen und zweimal öffnen.
+
+- **Nach einem Merge geht etwas nicht:** Den gemergten Pull Request öffnen und auf „Revert“ tippen, dann den neuen Pull Request mergen. Danach in `version.js` und `sw.js` eine höhere Nummer als zuletzt eintragen, sonst bemerken die Geräte die Änderung nicht.
 
 ## Mit einer KI weiterarbeiten
 

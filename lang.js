@@ -14,6 +14,16 @@ var LANG_WISH = "", LANG = (function () {
 document.documentElement.lang = LANG;
 // Reihenfolge: Englisch, Französisch, Spanisch, Italienisch, Türkisch
 var TEXTS = {
+  "Jetzt sichern": ["Back up now", "Sauvegarder maintenant", "Guardar copia ahora", "Fai il backup ora", "Şimdi yedekle"],
+  "Automatische Kopien": ["Automatic copies", "Copies automatiques", "Copias automáticas", "Copie automatiche", "Otomatik kopyalar"],
+  "Die App merkt sich jeden Tag, an dem du sie öffnest, deine Titel, Listen und Notizen. Die letzten sieben Kopien bleiben. Zurückholen bringt gelöschte Titel wieder, deine neueren Änderungen bleiben.": ["Each day you open the app, it keeps a copy of your titles, lists and notes. The last seven copies are kept. Restoring brings back deleted titles, your newer changes stay.", "Chaque jour où tu ouvres l’app, elle garde une copie de tes titres, listes et notes. Les sept dernières copies sont conservées. Restaurer ramène les titres supprimés, tes modifications plus récentes restent.", "Cada día que abres la app, guarda una copia de tus títulos, listas y notas. Se conservan las últimas siete. Recuperar devuelve los títulos eliminados y conserva tus cambios más recientes.", "Ogni giorno in cui apri l’app, salva una copia di titoli, elenchi e note. Restano le ultime sette. Il ripristino riporta i titoli eliminati, le modifiche più recenti restano.", "Uygulamayı açtığın her gün başlıklarının, listelerinin ve notlarının bir kopyası saklanır. Son yedi kopya kalır. Geri getirme silinen başlıkları döndürür, daha yeni değişikliklerin kalır."],
+  "Löschst du die App, sind auch diese Kopien weg. Speichere deshalb zusätzlich eine Sicherungsdatei.": ["If you delete the app, these copies are gone too. So save a backup file as well.", "Si tu supprimes l’app, ces copies disparaissent aussi. Enregistre donc aussi un fichier de sauvegarde.", "Si eliminas la app, estas copias también se pierden. Guarda además un archivo de copia.", "Se elimini l’app, spariscono anche queste copie. Salva quindi anche un file di backup.", "Uygulamayı silersen bu kopyalar da silinir. Bu yüzden ayrıca bir yedek dosyası kaydet."],
+  "Zurückholen": ["Restore", "Restaurer", "Recuperar", "Ripristina", "Geri getir"],
+  "Kopie vom {0} zurückholen": ["Restore copy from {0}", "Restaurer la copie du {0}", "Recuperar la copia del {0}", "Ripristina la copia del {0}", "{0} tarihli kopyayı geri getir"],
+  "Noch keine Kopie": ["No copy yet", "Pas encore de copie", "Aún no hay copias", "Ancora nessuna copia", "Henüz kopya yok"],
+  "Es gibt noch eine Kopie deiner Titel.": ["There is still a copy of your titles.", "Il existe encore une copie de tes titres.", "Todavía hay una copia de tus títulos.", "C’è ancora una copia dei tuoi titoli.", "Başlıklarının hâlâ bir kopyası var."],
+  "Sie ist vom {0}.": ["It is from {0}.", "Elle date du {0}.", "Es del {0}.", "È del {0}.", "{0} tarihli."],
+  "Diese Kopie ließ sich nicht lesen.": ["This copy couldn’t be read.", "Cette copie n’a pas pu être lue.", "No se pudo leer esta copia.", "Impossibile leggere questa copia.", "Bu kopya okunamadı."],
   "{0} neu": ["{0} new", "{0} nouveautés", "{0} novedades", "{0} novità", "{0} yeni"],
   "Übersicht": ["Overview", "Vue d’ensemble", "Resumen", "Panoramica", "Genel bakış"],
   "Neuerscheinungen": ["New releases", "Nouveautés", "Estrenos", "Nuove uscite", "Yeni çıkanlar"],
@@ -247,7 +257,6 @@ var TEXTS = {
   "Die letzte Sicherung ist vom {0}.": ["Your last backup is from {0}.", "La dernière sauvegarde date du {0}.", "La última copia es del {0}.", "L’ultimo backup è del {0}.", "Son yedekleme tarihi: {0}."],
   "Es gibt noch keine Sicherung.": ["There is no backup yet.", "Il n’y a pas encore de sauvegarde.", "Aún no hay ninguna copia.", "Non c’è ancora nessun backup.", "Henüz yedek yok."],
   "Deine Titel liegen nur auf diesem Gerät.": ["Your titles are only on this device.", "Tes titres sont uniquement sur cet appareil.", "Tus títulos solo están en este dispositivo.", "I tuoi titoli sono solo su questo dispositivo.", "Listen yalnızca bu cihazda."],
-  "Zur Sicherung": ["Go to backup", "Vers la sauvegarde", "Ir a la copia", "Vai al backup", "Yedeklemeye git"],
   "Später": ["Later", "Plus tard", "Más tarde", "Più tardi", "Daha sonra"],
   "Watchlist": ["Watchlist", "À découvrir", "Pendientes", "Da vedere", "İstek listesi"],
   "In-progress": ["In progress", "En cours", "En curso", "In corso", "Devam eden"],

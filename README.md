@@ -48,7 +48,7 @@ Eine App für Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Du samm
 - **Listen:** Lege eigene Listen an und nimm auf der Seite eines Titels über „Liste“ Titel auf.
 - **Statistik:** Beendete Titel, Folgen, Stunden und aktive Tage. Folgen und Stunden zählt die App seit Version 1.30.
 - **Was heute?** auf dem Start mischt deine Watchlist wie einen Kartenstapel und zieht einen Titel.
-- **Sicherung:** Deine Titel liegen nur auf deinem Gerät. Speichere im Profil unter „Einstellungen“ ab und zu eine Sicherungsdatei. Damit holst du sie zurück oder nimmst sie auf ein anderes Gerät mit.
+- **Sicherung:** Deine Titel liegen nur auf deinem Gerät. Die App legt jeden Tag eine Kopie an und behält die letzten sieben. Tippe zusätzlich im Profil ab und zu auf „Jetzt sichern“ und bewahre die Datei außerhalb der App auf. Damit holst du deine Titel zurück oder nimmst sie auf ein anderes Gerät mit.
 - **Updates:** Gibt es eine neue Version, steht das oben in der App. Tippe auf „Aktualisieren“. Deine Titel bleiben erhalten.
 
 ## English
@@ -94,7 +94,7 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 - **Statistics:** Finished titles, episodes, hours and active days. Episodes and hours are counted since version 1.30.
 - **What today?** on the home page shuffles your watchlist like a deck of cards and draws a title.
 - **Profile:** Tap your picture at the bottom right to choose a name, character, color or photo and to find favorites, people, the year in review and the settings.
-- **Backup:** Your titles are stored only on your device. Save a backup file now and then under the settings in your profile. Use it to restore your titles or move them to another device.
+- **Backup:** Your titles are stored only on your device. The app keeps a daily copy, the last seven stay. Also tap "Back up now" in your profile now and then and keep the file outside the app. Use it to restore your titles or move them to another device.
 - **Updates:** When there is a new version, the app says so at the top. Tap "Update". Your titles are kept.
 
 ## Quellen / Sources
