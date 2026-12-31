@@ -1,7 +1,7 @@
-var VERSION = {"nr": "1.28", "neu": ["Bücher über den Strichcode finden: „ISBN scannen“ unter „Hinzufügen“"], "in": {
-  "en": ["Find books by barcode: “Scan ISBN” under “Add”"],
-  "fr": ["Trouver un livre par son code-barres : « Scanner l’ISBN » sous « Ajouter »"],
-  "es": ["Busca libros por su código de barras: «Escanear ISBN» en «Añadir»"],
-  "it": ["Trova i libri dal codice a barre: “Scansiona ISBN” in “Aggiungi”"],
-  "tr": ["Kitapları barkoduyla bul: “Ekle” altında “ISBN tara”"]
+var VERSION = {"nr": "1.29", "neu": ["Neuer Look: große Bühne auf dem Start, eigene Ersatzcover und Kartenstapel bei „Was heute?“", "Dein Profil mit eigenem Bild, dort findest du auch die Einstellungen", "Listen sortieren, als Zeilen zeigen und die Rangliste per Ziehen ordnen"], "in": {
+  "en": ["New look: a big stage on the home page, custom covers and a card deck for “What today?”", "Your profile with your own picture, which now also holds the settings", "Sort lists, show them as rows and drag titles in your ranking"],
+  "fr": ["Nouveau style : une grande scène à l’accueil, des affiches de remplacement et un jeu de cartes pour choisir", "Ton profil avec ton image, où se trouvent aussi les réglages", "Trier les listes, les afficher en lignes et glisser les titres du classement"],
+  "es": ["Nuevo aspecto: un gran escenario en el inicio, portadas propias y una baraja para elegir", "Tu perfil con tu propia imagen, donde también están los ajustes", "Ordena las listas, muéstralas en filas y arrastra los títulos de tu clasificación"],
+  "it": ["Nuovo aspetto: un grande palco nella pagina iniziale, copertine proprie e un mazzo di carte per scegliere", "Il tuo profilo con la tua immagine, dove trovi anche le impostazioni", "Ordina gli elenchi, mostrali a righe e trascina i titoli della classifica"],
+  "tr": ["Yeni görünüm: ana sayfada büyük sahne, özel kapaklar ve seçim için kart destesi", "Kendi resminle profilin, ayarlar da artık orada", "Listeleri sırala, satır olarak göster ve sıralamanı sürükleyerek düzenle"]
 }};

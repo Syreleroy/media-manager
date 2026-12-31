@@ -30,19 +30,21 @@ Eine App für Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Du samm
 ### Benutzen
 
 - **Titel hinzufügen:** Tippe auf „Titel hinzufügen“ (auf dem Handy „Hinzufügen“), such nach dem Namen und tippe auf das Plus. Was die Suche nicht findet, trägst du unter „Von Hand eintragen“ ein.
-- **Fortschritt:** Öffne einen Titel und tippe nach jeder Folge auf „Folge gesehen“. Bei Serien und Anime kannst du auch in der Liste „Staffeln und Folgen“ abhaken. Tippe auf eine Folge, um zu lesen, worum es geht.
+- **Fortschritt:** Der zuletzt genutzte Titel steht groß auf dem Start. Tippe dort nach jeder Folge auf „Folge gesehen“, bei allen anderen auf den Haken unter „Weiterschauen“. Bei Serien und Anime kannst du auch in der Liste „Staffeln und Folgen“ abhaken. Tippe auf eine Folge, um zu lesen, worum es geht.
 - **Favoriten:** Tippe oben rechts bei einem Titel oder einer Person auf das Herz. Alle Favoriten stehen auf dem Start unter „Favoriten“.
-- **Rangliste:** Jede Kategorie hat eine Top-Liste mit bis zu 50 Plätzen. Tippe beim Titel auf „In die Rangliste“ oder nimm ihn auf der Seite der Kategorie über „Bearbeiten“ auf. Dort gibst du bei jedem Titel den Platz von 1 bis 50 direkt ein. Dazwischen dürfen Plätze frei bleiben.
+- **Rangliste:** Jede Kategorie hat eine Top-Liste mit bis zu 50 Plätzen. Tippe beim Titel auf „Rangliste“ oder nimm ihn auf der Seite der Kategorie über „Bearbeiten“ auf. Dort ziehst du die Titel am Griff an ihren Platz oder gibst den Platz von 1 bis 50 direkt ein. Dazwischen dürfen Plätze frei bleiben.
 - **Trailer und Bilder:** Bei Filmen, Serien, Anime und Spielen öffnet ein Knopf die Trailer-Suche auf YouTube. Serien und Anime zeigen Szenenbilder von TVmaze, nur aus gesehenen oder den ersten Folgen.
 - **Worum es geht:** Jeder Titel zeigt kurz den Anfang der Handlung aus Wikipedia. Fehlt ein deutscher Text, erscheint ein englischer mit Link zum Übersetzen.
 - **Übersetzer:** Englische Beschreibungen übersetzt die App auf dem Gerät selbst (ab iOS 16.4). Beim ersten Mal lädt sie dafür einmal rund 31 MB. Ältere Geräte bekommen einen Link zu Google Übersetzer.
 - **Manga:** Beim Titel steht, wann die Reihe begann und endete und wann der Anime dazu lief.
 - **Eigenes Bild:** Öffne bei einem Titel „Angaben ändern“ und wähle ein Bild von deinem Gerät.
-- **Sprache:** Stellst du unter „Einstellungen“ (auf dem Handy „Mehr“) ein.
-- **Personen:** Suche Schauspieler, Regisseure, Autoren und Mangaka und füge ihre Titel hinzu. Auf dem Handy unter „Mehr“.
+- **Profil:** Tippe unten rechts auf dein Bild. Dort wählst du Namen, Figur, Farbe oder ein eigenes Foto und findest Favoriten, Personen, Jahresrückblick und Einstellungen.
+- **Mehr Cover:** In den Einstellungen schaltest du Plakate von TMDB (mit eigenem kostenlosem Schlüssel) und Cover von MyAnimeList ein.
+- **Sprache:** Stellst du im Profil unter „Einstellungen“ ein.
+- **Personen:** Suche Schauspieler, Regisseure, Autoren und Mangaka und füge ihre Titel hinzu. Auf dem Handy im Profil.
 - **Neues** zeigt neue Folgen, Manga-Kapitel und Filmstarts zu deinen Titeln, was gerade läuft und neue Kinofilme.
-- **Was heute?** schlägt dir einen Titel von deiner Watchlist vor. Auf dem Handy unter „Mehr“.
-- **Sicherung:** Deine Titel liegen nur auf deinem Gerät. Speichere unter „Einstellungen“ (auf dem Handy „Mehr“) ab und zu eine Sicherungsdatei. Damit holst du sie zurück oder nimmst sie auf ein anderes Gerät mit.
+- **Was heute?** auf dem Start mischt deine Watchlist wie einen Kartenstapel und zieht einen Titel.
+- **Sicherung:** Deine Titel liegen nur auf deinem Gerät. Speichere im Profil unter „Einstellungen“ ab und zu eine Sicherungsdatei. Damit holst du sie zurück oder nimmst sie auf ein anderes Gerät mit.
 - **Updates:** Gibt es eine neue Version, steht das oben in der App. Tippe auf „Aktualisieren“. Deine Titel bleiben erhalten.
 
 ## English
@@ -79,11 +81,12 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 - **Translator:** The app translates English descriptions on the device itself (iOS 16.4 or later). It downloads about 31 MB once. Older devices get a link to Google Translate.
 - **Manga:** Each title shows when the series started and ended and when its anime aired.
 - **Your own picture:** Open "Edit details" on a title and choose a picture from your device.
-- **Language:** Choose it in the settings ("More" on phones).
-- **People:** Search for actors, directors, authors and manga artists and add their titles. On phones, it's under "More".
+- **Language:** Choose it in the settings, which you find in your profile.
+- **People:** Search for actors, directors, authors and manga artists and add their titles. On phones, it's in your profile.
 - **What’s new** shows new episodes, manga chapters and movie releases for your titles, what is airing now and new movies in German cinemas.
-- **What today?** suggests a title from your watchlist. On phones, it's under "More".
-- **Backup:** Your titles are stored only on your device. Save a backup file now and then under the settings ("More" on phones). Use it to restore your titles or move them to another device.
+- **What today?** on the home page shuffles your watchlist like a deck of cards and draws a title.
+- **Profile:** Tap your picture at the bottom right to choose a name, character, color or photo and to find favorites, people, the year in review and the settings.
+- **Backup:** Your titles are stored only on your device. Save a backup file now and then under the settings in your profile. Use it to restore your titles or move them to another device.
 - **Updates:** When there is a new version, the app says so at the top. Tap "Update". Your titles are kept.
 
 ## Quellen / Sources
@@ -98,5 +101,7 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 - Deutsche Bücher / German books: [Deutsche Nationalbibliothek](https://www.dnb.de/sru), CC0
 - Podcasts: [fyyd](https://fyyd.de), [gpodder.net](https://gpodder.net) und die Bilder aus den Feeds der Podcasts / and the pictures from the podcast feeds
 - Übersetzer / Translator: [bergamot-translator](https://github.com/browsermt/bergamot-translator), [Firefox Translations](https://github.com/mozilla/translations), Mozilla Public License 2.0
+- Plakate, nur wenn eingeschaltet / Posters, only if turned on: [TMDB](https://www.themoviedb.org). This product uses the TMDB API but is not endorsed or certified by TMDB.
+- Anime- und Mangacover, nur wenn eingeschaltet / Anime and manga covers, only if turned on: MyAnimeList über / via [Jikan](https://jikan.moe)
 - Bewertungen / Ratings: Wikidata, TVmaze, Open Library
 - Schrift / Font: Inter (SIL Open Font License, `fonts/LICENSE.txt`). Symbole / Icons: Lucide (ISC)

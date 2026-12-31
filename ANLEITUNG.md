@@ -4,7 +4,7 @@ Diese Anleitung ist für dich oder eine Person, die dir hilft. Du brauchst dafü
 
 ## Was ohne dein Zutun weiterläuft
 
-Die App liegt bei GitHub Pages: https://syreleroy.github.io/media-manager/. Sie kostet nichts und hängt nicht an Claude. Deine Titel liegen nur auf deinen Geräten, deshalb ist die Sicherungsdatei wichtig: „Mehr“, dann „Sicherungsdatei speichern“.
+Die App liegt bei GitHub Pages: https://syreleroy.github.io/media-manager/. Sie kostet nichts und hängt nicht an Claude. Deine Titel liegen nur auf deinen Geräten, deshalb ist die Sicherungsdatei wichtig: „Profil“, „Einstellungen“, dann „Sicherungsdatei speichern“.
 
 ## Etwas ändern, ohne Programme zu installieren
 
@@ -16,7 +16,7 @@ Die App liegt bei GitHub Pages: https://syreleroy.github.io/media-manager/. Sie 
 Bei jeder Änderung müssen zwei Dateien mit, sonst bekommt niemand das Update:
 
 - `version.js`: die Nummer bei `"nr"` erhöhen und bei `"neu"` kurz sagen, was neu ist.
-- `sw.js`: die Zahl in `media-manager-26` um eins erhöhen. Neue Dateien zusätzlich bei `FILES` eintragen.
+- `sw.js`: die Zahl in `media-manager-27` um eins erhöhen. Neue Dateien zusätzlich bei `FILES` eintragen.
 
 ## Etwas rückgängig machen
 
@@ -34,6 +34,8 @@ Auf der Projektseite auf die Zahl der „Commits“ tippen, die letzte gute Fass
 | `scanner.js`, `strichcode.js` | ISBN-Scanner |
 | `rueckblick.js` | Jahresrückblick |
 | `pictures.js` | Eigene Bilder |
+| `profil.js` | Name, Figuren und Farben für das Profilbild |
+| `coverquellen.js` | Cover von TMDB und MyAnimeList, beides anfangs aus |
 | `lang.js`, `namen.js` | Sechs Sprachen. Der deutsche Text ist der Schlüssel |
 | `beliebt.js`, `katalog.js`, `personen.js` | Fest eingebaute Titel und Namen |
 | `uebersetzer.js`, `uebersetzer/` | Übersetzer auf dem Gerät |
@@ -43,8 +45,9 @@ Auf der Projektseite auf die Zahl der „Commits“ tippen, die letzte gute Fass
 ## Regeln, die gelten sollten
 
 - Niemals Schlüssel, Passwörter oder die eigene Sicherungsdatei in das Projekt bei GitHub legen, es ist öffentlich.
-- Die Seite „Quellen und Lizenzen“ nicht entfernen, das verlangen die Dienste.
-- Die App kostenlos und ohne Werbung lassen. MangaBaka erlaubt nur nicht-kommerzielle Nutzung.
+- Die Seite „Quellen und Lizenzen“ und den Hinweis von TMDB nicht entfernen, das verlangen die Dienste.
+- Die App kostenlos und ohne Werbung lassen. MangaBaka und TMDB erlauben nur nicht-kommerzielle Nutzung.
+- MyAnimeList kommt über Jikan, eine inoffizielle Schnittstelle. Deshalb bleibt es ausgeschaltet, bis man es selbst einschaltet.
 - Einfaches JavaScript ohne `?.` und `??` schreiben, sonst startet die App auf älteren iPads nicht.
 - Neue Texte in `lang.js` in allen Sprachen ergänzen.
 - Nach jeder Änderung auf große Schrift, starken Kontrast und VoiceOver achten.
