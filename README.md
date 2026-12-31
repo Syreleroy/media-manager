@@ -1,5 +1,10 @@
 # Media Manager
 
+> [!NOTE]
+> **Private Testphase:** Diese App wird gerade nur getestet und ist noch nicht veröffentlicht. Sie lässt sich nur mit Zugangscode öffnen.
+>
+> **Private test phase:** This app is only being tested right now and has not been released yet. It opens only with an access code.
+
 **[App öffnen / Open the app](https://syreleroy.github.io/media-manager/)**
 
 [Deutsch](#deutsch) | [English](#english)
