@@ -1048,10 +1048,11 @@ html[data-look=dark] .stage { box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 18p
 .tile.look { display: block; width: 100%; font-weight: inherit; }
 .listbar { display: flex; align-items: center; justify-content: space-between; margin-top: 30px; }
 .listbar h2 { margin: 0; }
-.listbar .to { flex-wrap: nowrap; margin: 0; }
+.listbar .to { flex: none; flex-wrap: nowrap; margin: 0; }
 .listbar .to > * { margin-top: 0; }
 .shelf .states { margin-top: 12px; margin-bottom: 18px; }
 .shelf .active { margin-top: -8px; }
+@media (min-width: 720px) { .shelf .states { margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; } }
 .less { min-height: calc(100vh - 120px); }
 .peek { display: flex; align-items: flex-start; }
 .peek .cover { flex: none; width: 118px; margin-right: 16px; border-radius: 9px; }
