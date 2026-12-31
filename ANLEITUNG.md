@@ -15,6 +15,18 @@ Die App liegt bei GitHub Pages: https://syreleroy.github.io/media-manager/. Sie 
 
 Das kostet nichts und geht auch am Handy im Browser.
 
+## Privatmodus: nur für dich oder für alle
+
+Die App ist gerade im Privatmodus. Auf Geräten, auf denen schon Titel liegen, läuft sie normal. Alle anderen brauchen den Zugangscode. Das hält Fremde fern, ist aber kein Tresor: Der Code der App bleibt bei GitHub sichtbar. Deine Titel stehen nirgends im Netz.
+
+So veröffentlichst du sie wieder:
+
+1. In `zugang.js` in der zweiten Zeile `true` durch `false` ersetzen: `var PRIVAT = false;`
+2. In `version.js` und `sw.js` die Nummern erhöhen, wie unten beschrieben.
+3. In `README.md` die Sätze zur privaten Testphase anpassen.
+
+Mit `true` wird sie genauso wieder privat. Auf einem neuen Gerät erst den Code eingeben, dann unter „Profil“, „Sicherung“ deine Datei laden.
+
 ## Deine Titel sichern
 
 - **Von selbst:** Die App legt jeden Tag, an dem du sie öffnest, eine Kopie an und behält die letzten sieben. Du findest sie unter „Profil“, „Sicherung“.
@@ -32,7 +44,7 @@ Das kostet nichts und geht auch am Handy im Browser.
 Bei jeder Änderung müssen zwei Dateien mit, sonst bekommt niemand das Update:
 
 - `version.js`: die Nummer bei `"nr"` erhöhen und bei `"neu"` kurz sagen, was neu ist.
-- `sw.js`: die Zahl in `media-manager-29` um eins erhöhen. Neue Dateien zusätzlich bei `FILES` eintragen.
+- `sw.js`: die Zahl in `media-manager-30` um eins erhöhen. Neue Dateien zusätzlich bei `FILES` eintragen.
 
 ## Etwas rückgängig machen
 
@@ -57,6 +69,7 @@ Auf der Projektseite auf die Zahl der „Commits“ tippen, die letzte gute Fass
 | `beliebt.js`, `katalog.js`, `personen.js` | Fest eingebaute Titel und Namen |
 | `uebersetzer.js`, `uebersetzer/` | Übersetzer auf dem Gerät |
 | `sw.js` | Hält die App ohne Internet bereit und verteilt Updates |
+| `zugang.js` | Privatmodus: sperrt die App für andere oder gibt sie frei |
 | `version.js` | Versionsnummer und Neuigkeiten |
 
 ## Regeln, die gelten sollten

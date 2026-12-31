@@ -1015,3 +1015,12 @@ html[data-contrast=more] nav a[aria-current] { box-shadow: 0 0 0 2px var(--ink);
 .copies { margin: 0; padding: 0; list-style: none; }
 .copies li { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--thin); font-weight: 500; }
 .hint .primary { margin: 12px 14px 0 0; }
+/* Sperrseite im Privatmodus */
+.locked nav { display: none; }
+.locked main { margin: 0; max-width: none; }
+.gate { max-width: 360px; margin: 12vh auto 0; text-align: center; }
+.gate img { border-radius: 19px; }
+.gate h1 { margin: 18px 0 8px; }
+.gate form { margin-top: 24px; text-align: left; }
+.gate .primary { width: 100%; }
+.gate #gate-wrong { min-height: 1.5em; margin: 0 0 10px; color: var(--red); }

@@ -6,7 +6,7 @@
 
 ## Deutsch
 
-> **Frei zugänglich, kostenlos und nicht-kommerziell.** Keine Werbung, kein Konto, keine Käufe, niemand verdient damit Geld. Alles Weitere unter [Hinweis](#hinweis).
+> **Private Testphase, für den eigenen Gebrauch.** Die App lässt sich gerade nur mit Zugangscode öffnen. Kostenlos und nicht-kommerziell: keine Werbung, kein Konto, keine Käufe, niemand verdient damit Geld. Alles Weitere unter [Hinweis](#hinweis).
 
 Eine App für Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Du sammelst Titel auf einer Watchlist, zählst Folgen mit, vergibst Sterne und führst für jede Kategorie eine Rangliste. Die App ist kostenlos, braucht kein Konto und spricht Deutsch, Englisch, Französisch, Spanisch, Italienisch und Türkisch.
 
@@ -54,7 +54,7 @@ Eine App für Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Du samm
 
 ### Hinweis
 
-- Media Manager ist ein nicht-kommerzielles Hobbyprojekt. Die App ist frei zugänglich und kostenlos.
+- Media Manager ist ein privates, nicht-kommerzielles Hobbyprojekt für den eigenen Gebrauch.
 - Sie gehört zu keinem der genannten Dienste und wird von keinem unterstützt oder geprüft.
 - Sie bietet keine Filme, Serien, Bücher oder Spiele zum Ansehen oder Herunterladen an, sondern ist eine Merkliste.
 - Cover, Schriftzüge, Namen und Marken gehören den jeweiligen Rechteinhabern. Bilder lädt das Gerät direkt bei den jeweiligen Anbietern. In diesem Projekt liegen sie nicht.
@@ -64,7 +64,7 @@ Eine App für Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Du samm
 
 ## English
 
-> **Freely accessible, free of charge and non-commercial.** No ads, no account, no purchases, nobody makes money from it. See [Notice](#notice).
+> **Private test phase, for personal use.** The app currently opens only with an access code. Free of charge and non-commercial: no ads, no account, no purchases, nobody makes money from it. See [Notice](#notice).
 
 An app for movies, series, anime, manga, books, podcasts and games. Keep a watchlist, track episodes, give ratings and keep a ranking for each category. The app is free, needs no account and speaks English, German, French, Spanish, Italian and Turkish.
 
@@ -112,7 +112,7 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 
 ### Notice
 
-- Media Manager is a non-commercial hobby project. The app is freely accessible and free of charge.
+- Media Manager is a private, non-commercial hobby project for personal use.
 - It is not affiliated with, endorsed or reviewed by any of the services named here.
 - It does not offer movies, shows, books or games to watch or download. It is a watchlist.
 - Covers, logos, names and trademarks belong to their respective owners. Your device loads images directly from their providers. They are not stored in this project.
