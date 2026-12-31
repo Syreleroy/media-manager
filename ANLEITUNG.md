@@ -32,6 +32,7 @@ Mit `true` wird sie genauso wieder privat. Auf einem neuen Gerät erst den Code 
 - **Von selbst:** Die App legt jeden Tag, an dem du sie öffnest, eine Kopie an und behält die letzten sieben. Du findest sie unter „Profil“, „Sicherung“.
 - **Mit einem Knopf:** „Profil“, dann „Jetzt sichern“. Lege die Datei in iCloud Drive, Google Drive oder schick sie dir selbst per Mail. Die App erinnert dich jede Woche daran, wenn sich etwas geändert hat.
 - **Wichtig:** Lösche die App nicht vom Home-Bildschirm. Dann sind Titel und automatische Kopien weg, nur die Datei hilft noch.
+- **Listen von IMDb oder Letterboxd:** „Profil“, „Sicherung“, „Datei auswählen“. Bei IMDb ist es die CSV-Datei, bei Letterboxd die ZIP-Datei.
 - **Neues Handy:** App installieren, „Profil“, „Sicherung“, „Sicherungsdatei laden“.
 
 ## Etwas ändern, ohne Programme zu installieren
@@ -44,7 +45,7 @@ Mit `true` wird sie genauso wieder privat. Auf einem neuen Gerät erst den Code 
 Bei jeder Änderung müssen zwei Dateien mit, sonst bekommt niemand das Update:
 
 - `version.js`: die Nummer bei `"nr"` erhöhen und bei `"neu"` kurz sagen, was neu ist.
-- `sw.js`: die Zahl in `media-manager-34` um eins erhöhen. Neue Dateien zusätzlich bei `FILES` eintragen.
+- `sw.js`: die Zahl in `media-manager-35` um eins erhöhen. Neue Dateien zusätzlich bei `FILES` eintragen.
 
 ## Etwas rückgängig machen
 
