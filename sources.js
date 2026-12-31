@@ -356,12 +356,12 @@ var Sources = (function () {
     }, function () { return hits; });
   }
   // Gescannte oder getippte ISBN: höchstens ein Buch, mit dem Titel der Ausgabe in der Hand.
-  function byIsbn(code) {
-    var lost = 0;
+  function byIsbn(code, early) {
+    var lost = 0, start = Date.now();
     function none() { lost++; return []; }
     // Beide Verzeichnisse brechen Anfragen manchmal ab. Bei einer ISBN lohnt sich ein zweiter und dritter Versuch.
-    function stubborn(f, left) { return f().catch(function (e) { if (!left) throw e; return wait(700).then(function () { return stubborn(f, left - 1); }); }); }
-    return Promise.all([stubborn(function () { return openLibrary("isbn:" + code, 1, 8000); }, 2).catch(none), stubborn(function () { return national(code, code); }, 1).then(isbnCovers).catch(none)]).then(function (r) {
+    function stubborn(f, left) { return f().catch(function (e) { if (!left || Date.now() - start > 7000) throw e; return wait(500).then(function () { return stubborn(f, left - 1); }); }); }
+    return Promise.all([stubborn(function () { return openLibrary("isbn:" + code, 1, 6000); }, 2).catch(none), stubborn(function () { return national(code, code); }, 1).then(function (l) { if (early && l.length) early(l.slice(0, 1)); return isbnCovers(l); }).catch(none)]).then(function (r) {
       if (lost === 2) throw new Error("Bücher nicht erreichbar");
       var open = r[0][0], here = r[1][0], out = open && here ? [Object.assign({}, open, { title: here.title, by: here.by || open.by, total: here.total || open.total, cover: open.cover || here.cover, text: open.text || here.text })] : open ? [open] : here ? [here] : [];
       out.part = lost > 0;
@@ -369,7 +369,7 @@ var Sources = (function () {
     });
   }
   function germanBooks(q, early) { // Open Library braucht manchmal über zehn Sekunden, deshalb kommt die Nationalbibliothek schon vorher
-    if (window.Scanner && Scanner.isbn(q)) return byIsbn(Scanner.isbn(q));
+    if (window.Scanner && Scanner.isbn(q)) return byIsbn(Scanner.isbn(q), early);
     if (LANG !== "de") return openLibrary(q, 15);
     var words = key(q).trim().split(" ");
     function none() { return null; }
