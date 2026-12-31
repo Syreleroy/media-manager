@@ -1032,3 +1032,4 @@ input.place[type=number], .rankpick [name=place][type=number] { width: 3.9rem; }
 @media (min-width: 720px) { main.ranglisten > .back { display: none; } }
 @media (max-width: 719px) { main.alle > .mob .row { margin: -4px 0 16px; border: 0; padding: 0 14px; border-radius: 12px; background: var(--fill); } main.alle > .mob .row > span { flex: 1; } main.alle > .mob .row .mob .i { margin: 0; } }
 .guide { margin: 0; padding-left: 1.3rem; } .guide li { margin-bottom: 8px; } .guide a { text-decoration: underline; }
+.everywhere { margin: 0 0 18px; max-width: 100%; } .everywhere span { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .grid + .everywhere { margin: 20px 0 26px; } .everywhere .i { margin-right: 9px; }
