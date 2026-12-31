@@ -557,8 +557,8 @@ var Sources = (function () {
     return load.catch(function () { return hit; });
   }
 
-  // ---------- Listen von IMDb und Letterboxd ----------
-  // Beide geben eigene Bewertungen und Listen heraus, IMDb als CSV-Datei, Letterboxd als ZIP mit mehreren davon. Gelesen wird nur hier auf dem Gerät.
+  // ---------- Listen von IMDb, Letterboxd und MyAnimeList ----------
+  // Alle geben eigene Bewertungen und Listen heraus: IMDb als CSV, Letterboxd als ZIP mit mehreren davon, MyAnimeList als gepacktes XML. Gelesen wird nur hier auf dem Gerät.
   function table(text) { // auch Kommas, Anführungszeichen und Umbrüche innerhalb von Feldern
     var rows = [], row = [], cell = "", quoted = false;
     text = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
@@ -623,12 +623,90 @@ var Sources = (function () {
     }
     return Promise.all(jobs);
   }
-  function isList(text) { return isImdb(text) || isBoxd(text); }
+  // MyAnimeList: je eine Datei für Anime und Manga. Gefragt wird dort nichts, nur diese Datei gelesen.
+  var MAL = { watching: "In-progress", reading: "In-progress", "on-hold": "In-progress", completed: "Completed", dropped: "Dropped", "plan to watch": "Watchlist", "plan to read": "Watchlist", 1: "In-progress", 2: "Completed", 3: "In-progress", 4: "Dropped", 6: "Watchlist" };
+  function isMal(text) { return /<myanimelist>/i.test(String(text).slice(0, 3000)); }
+  function fromMal(text) {
+    var doc = new DOMParser().parseFromString(String(text), "text/xml"), out = { list: [], skipped: 0 };
+    [].forEach.call(doc.querySelectorAll("myanimelist > anime, myanimelist > manga"), function (e) {
+      var manga_ = e.tagName.toLowerCase() === "manga";
+      function f(n) { var x = e.getElementsByTagName(n)[0]; return x ? x.textContent.trim() : ""; }
+      var id = whole(f(manga_ ? "manga_mangadb_id" : "series_animedb_id")), title = plain(f(manga_ ? "manga_title" : "series_title")), type = f("series_type").toLowerCase(), film = type === "movie", state = MAL[f("my_status").toLowerCase()] || "Watchlist", rated = whole(f("my_score"));
+      function when_(n) { var d = plainDay(f(n)); return /-00/.test(d) || /^0000/.test(d) ? "" : d; }
+      if (!id || !title || type === "music") { out.skipped++; return; }
+      var all = whole(f(manga_ ? "manga_chapters" : "series_episodes")), now = whole(f(manga_ ? "my_read_chapters" : "my_watched_episodes")), end = when_("my_finish_date"), start = end || when_("my_start_date");
+      if (state === "Completed" && all) now = all;
+      out.list.push({ src: "mal:" + (manga_ ? "m" : "a") + id, mal: id, kind: manga_ ? "Manga" : film ? "Film" : "Anime", tv: !manga_ && /^(tv|ona|1|5)$/.test(type), title: title, other: title, year: "", minutes: null, genres: [],
+        link: "https://myanimelist.net/" + (manga_ ? "manga/" : "anime/") + id, rating: rated >= 1 && rated <= 10 ? rated : 0, state: state, on: end, added: start ? new Date(start + "T12:00:00").getTime() : 0, total: film ? null : all || null, now: film ? 0 : now });
+    });
+    return out;
+  }
+  // „Shingeki no Kyojin Season 2“ gehört zu „Shingeki no Kyojin“
+  function baseName(t) {
+    var was;
+    do { was = t; t = t.replace(/[\s:,-]+(?:season \d+|\d+(?:st|nd|rd|th) season|(?:the )?final season|part \d+|cour \d+|II|III|IV|V|VI)\s*$/i, ""); } while (t !== was);
+    return key(t);
+  }
+  // Dort ist jede Staffel ein eigener Titel, hier eine Serie mit allen Staffeln. Welche zusammengehören, weiß Wikidata.
+  function nameMal(all, on) {
+    var anime = all.filter(function (h) { return h.mal && h.kind !== "Manga"; }), mangas_ = all.filter(function (h) { return h.mal && h.kind === "Manga"; }), jobs = [], found = {};
+    function parts(l, make) { for (var i = 0; i < l.length; i += 120) jobs.push([l.slice(i, i + 120), make]); }
+    function ids(l) { return "VALUES ?i { " + l.map(function (h) { return '"' + h.mal + '"'; }).join(" ") + " } "; }
+    parts(anime, function (l) {
+      return ask("SELECT ?i ?w ?b ?bLabel (SAMPLE(?im) AS ?imdb) (SAMPLE(?e) AS ?en) (SAMPLE(?l) AS ?logo) WHERE { " + ids(l) + "?w wdt:P4086 ?i. ?w wdt:P179? ?b. ?b wdt:P345 ?im. OPTIONAL { ?b wdt:P154 ?l } OPTIONAL { ?b rdfs:label ?e. FILTER(LANG(?e) = \"en\") } " + LABEL + "} GROUP BY ?i ?w ?b ?bLabel").then(function (r) {
+        r.forEach(function (x) {
+          if (!/^tt\d+$/.test(x.imdb)) return;
+          var own = tail(x.w) === tail(x.b), old = found[x.i];
+          if (!old || own && !old.own) found[x.i] = { own: own, imdb: x.imdb, wiki: "wd:" + tail(x.b), title: /^Q\d+$/.test(x.bLabel) ? "" : x.bLabel, en: x.en || "", logo: x.logo ? file(x.logo) : "" };
+        });
+      });
+    });
+    parts(mangas_, function (l) {
+      return ask("SELECT ?i ?wLabel (SAMPLE(?a) AS ?ani) WHERE { " + ids(l) + "?w wdt:P4087 ?i. OPTIONAL { ?w wdt:P8731 ?a } " + LABEL + "} GROUP BY ?i ?wLabel").then(function (r) {
+        r.forEach(function (x) { mangas_.forEach(function (h) { if (String(h.mal) === x.i && on()) { if (/^\d+$/.test(x.ani || "")) h.wiki = "al:" + x.ani; if (!/^Q\d+$/.test(x.wLabel)) h.title = x.wLabel; } }); });
+      });
+    });
+    function next() { var j = jobs.shift(); return j ? j[1](j[0]).catch(function () { /* dann bleiben die Namen aus der Datei */ }).then(next) : Promise.resolve(); }
+    return Promise.all([next(), next()]).then(function () {
+      if (!on()) return;
+      var shows_ = {}, bases = {};
+      function take(h, x) {
+        h.src = "imdb:" + x.imdb; h.wiki = x.wiki; h.logo = x.logo; h.title = x.title || h.title; h.other = x.en || h.other;
+        if (h.kind === "Film") h.link = "https://www.imdb.com/title/" + x.imdb + "/";
+      }
+      anime.forEach(function (h) { var x = found[h.mal]; if (x && h.tv && !bases[baseName(h.title)]) bases[baseName(h.title)] = x; });
+      anime.forEach(function (h) {
+        var x = found[h.mal] || h.tv && bases[baseName(h.title)], first;
+        if (!x) return;
+        if (h.kind === "Film") { if (x.own) take(h, x); return; }
+        if (!h.tv) return; // Specials zählen in der App nicht als Folgen, sie bleiben einzeln
+        first = shows_[x.imdb];
+        if (!first) { shows_[x.imdb] = h; h.parts = [Object.assign({}, h)]; take(h, x); return; }
+        first.parts.push(h);
+        h.gone = true;
+      });
+      Object.keys(shows_).forEach(function (k) {
+        var h = shows_[k], p = h.parts, rated = p.filter(function (x) { return x.rating; });
+        function sum(n) { return p.reduce(function (s, x) { return s + (x[n] || 0); }, 0); }
+        function any(s) { return p.some(function (x) { return x.state === s; }); }
+        h.sum = true;
+        h.seasons = p.length;
+        h.now = sum("now"); h.total = sum("total") || null;
+        h.rating = rated.length ? Math.round(rated.reduce(function (s, x) { return s + x.rating; }, 0) / rated.length) : 0;
+        h.on = p.map(function (x) { return x.on; }).sort().pop() || "";
+        h.added = Math.max.apply(null, p.map(function (x) { return x.added; }));
+        h.state = any("In-progress") || any("Completed") && any("Watchlist") ? "In-progress" : any("Completed") ? "Completed" : any("Dropped") ? "Dropped" : "Watchlist";
+      });
+      for (var i = all.length - 1; i >= 0; i--) if (all[i].gone) all.splice(i, 1);
+    });
+  }
+  function malManga(id) { return getJson("https://api.mangabaka.org/v1/source/my-anime-list/" + id).then(function (d) { var s = list(d.data && d.data.series)[0]; return s ? fromManga(s) : null; }); }
+  function isList(text) { return isImdb(text) || isBoxd(text) || isMal(text); }
   function joinLists(files) { // [{ name, text }] aus einer oder mehreren Dateien, jeder Titel einmal
     var by = {}, out = { list: [], skipped: 0, known: 0 };
     files.forEach(function (d) {
       if (!isList(d.text)) return;
-      var r = isImdb(d.text) ? fromImdb(d.text) : fromBoxd(d.text, d.name);
+      var r = isImdb(d.text) ? fromImdb(d.text) : isMal(d.text) ? fromMal(d.text) : fromBoxd(d.text, d.name);
       out.known++;
       out.skipped += r.skipped;
       r.list.forEach(function (h) {
@@ -646,6 +724,10 @@ var Sources = (function () {
     return Promise.all([].map.call(files, function (f) {
       return new Response(f).arrayBuffer().then(function (b) {
         var top = new Uint8Array(b, 0, Math.min(2, b.byteLength));
+        if (top[0] === 31 && top[1] === 139) { // .gz
+          if (!window.DecompressionStream) throw new Error("GZ geht hier nicht");
+          return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text().then(function (t) { return [{ name: f.name, text: t }]; });
+        }
         return top[0] === 80 && top[1] === 75 ? unzip(b) : [{ name: f.name, text: new TextDecoder().decode(b) }];
       });
     })).then(function (r) { return joinLists([].concat.apply([], r)); });
@@ -674,8 +756,9 @@ var Sources = (function () {
     return Promise.all([next(), next()]);
   }
   function nameLists(all) {
-    function some(on) { return all.filter(function (h) { return !!h.boxd === on; }); }
-    return Promise.race([Promise.all([nameImdb(some(false)), nameBoxd(some(true)).catch(function () { /* dann ohne */ })]), wait(30000)]);
+    var open = true;
+    function some(on) { return all.filter(function (h) { return !h.mal && !!h.boxd === on; }); }
+    return Promise.race([Promise.all([nameImdb(some(false)), nameBoxd(some(true)).catch(function () { /* dann ohne */ }), nameMal(all, function () { return open; })]), wait(30000)]).then(function () { open = false; });
   }
   // Wikidata kennt zu den Nummern von IMDb den Namen in der eigenen Sprache und den Schriftzug. Ohne Antwort bleiben die Namen aus der Datei.
   function nameImdb(all) {
@@ -1116,5 +1199,5 @@ var Sources = (function () {
     });
   }
 
-  return { isList: isList, joinLists: joinLists, readLists: readLists, nameLists: nameLists, series: series, games: games, newMangas: newMangas, newBooks: newBooks, newPodcasts: newPodcasts, search: search, near: near, alike: alike, details: details, info: info, cast: cast, episodes: episodes, manga: manga, animes: animes, people: people, anyone: anyone, works: worksOf, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
+  return { malManga: malManga, isList: isList, joinLists: joinLists, readLists: readLists, nameLists: nameLists, series: series, games: games, newMangas: newMangas, newBooks: newBooks, newPodcasts: newPodcasts, search: search, near: near, alike: alike, details: details, info: info, cast: cast, episodes: episodes, manga: manga, animes: animes, people: people, anyone: anyone, works: worksOf, person: person, nextEpisodes: nextEpisodes, releases: releases, cinema: cinema, airing: airing };
 })();
