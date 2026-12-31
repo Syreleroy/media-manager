@@ -359,7 +359,9 @@ var Sources = (function () {
   function byIsbn(code) {
     var lost = 0;
     function none() { lost++; return []; }
-    return Promise.all([openLibrary("isbn:" + code, 1, 12000).catch(none), national(code, code).then(isbnCovers).catch(none)]).then(function (r) {
+    // Beide Verzeichnisse brechen Anfragen manchmal ab. Bei einer ISBN lohnt sich ein zweiter und dritter Versuch.
+    function stubborn(f, left) { return f().catch(function (e) { if (!left) throw e; return wait(700).then(function () { return stubborn(f, left - 1); }); }); }
+    return Promise.all([stubborn(function () { return openLibrary("isbn:" + code, 1, 8000); }, 2).catch(none), stubborn(function () { return national(code, code); }, 1).then(isbnCovers).catch(none)]).then(function (r) {
       if (lost === 2) throw new Error("Bücher nicht erreichbar");
       var open = r[0][0], here = r[1][0], out = open && here ? [Object.assign({}, open, { title: here.title, by: here.by || open.by, total: here.total || open.total, cover: open.cover || here.cover, text: open.text || here.text })] : open ? [open] : here ? [here] : [];
       out.part = lost > 0;

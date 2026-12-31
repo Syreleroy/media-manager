@@ -825,6 +825,7 @@
       }
       if (r.error && !all.length) return (busy || !fits && typo[q] && typo[q].length) && !only ? "" : head + '<p class="quiet">' + T("{0} lassen sich gerade nicht laden.", T(MANY[k])) + ' <button type="button" class="more" data-do="again">' + T("Noch einmal versuchen") + "</button></p>";
       if (!all.length && !q) return only ? '<p class="quiet">' + T("Gib oben einen Namen ein, um {0} zu suchen.", T(MANY[k])) + "</p>" : "";
+      if (!all.length && r.part && only) return head + '<p class="quiet">' + T("Ein Buchverzeichnis antwortet gerade nicht, deshalb fehlt vielleicht etwas.") + ' <button type="button" class="more" data-do="again">' + T("Noch einmal versuchen") + "</button></p>";
       if (!all.length) return only && !(who && who.busy) ? head + none : "";
       return head + '<div class="hits">' + all.slice(0, max).map(hit).join("") + "</div>"
         + (all.length > max ? '<button type="button" class="more all" data-do="kind" data-v="' + k + '">' + T("Mehr {0}", T(MANY[k])) + icon("right") + "</button>" : "");
