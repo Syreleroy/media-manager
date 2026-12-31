@@ -887,14 +887,18 @@
     years[now] = 1;
     done.forEach(function (i) { years[i.done.slice(0, 4)] = 1; });
     var list = Object.keys(years).sort().reverse(), y = years[view.year] ? view.year : now;
+    if (!view.year && list[1] && !done.some(function (i) { return i.done.slice(0, 4) === now; })) y = list[1]; // im Januar zuerst das alte Jahr
+    var open_ = Store.all().filter(function (i) { return i.state === "Completed" && !i.done; }).sort(newest);
     var mine = done.filter(function (i) { return i.done.slice(0, 4) === y; }).sort(function (a, b) { return a.done < b.done ? 1 : -1; });
     var most = 1, sums = KINDS.map(function (k) { var n = mine.filter(function (i) { return i.kind === k; }).length; most = Math.max(most, n); return n; });
     var best = mine.filter(function (i) { return i.rating; }).sort(function (a, b) { return b.rating - a.rating; }).slice(0, 5);
     return "<h1>" + T("Jahresrückblick") + "</h1>" + (list.length > 1 ? '<div class="chips">' + list.map(function (x) { return chip(x, x === y, "year", x); }).join("") + "</div>" : "")
+      + (mine.length && window.Rueckblick && !demo ? '<button type="button" class="teaser" data-do="story" data-v="' + y + '"><span><strong>' + T("Dein {0}", y) + "</strong>" + T("Rückblick ansehen") + '</span><i aria-hidden="true">' + (best.length > 2 ? best : mine).slice(0, 3).map(function (o) { return cover(o, "tiny"); }).join("") + "</i></button>" : "")
       + (mine.length ? "<p class=\"sum\">" + T(mine.length === 1 ? "Ein Titel beendet in {1}" : "{0} Titel beendet in {1}", mine.length, y) + "</p><div class=\"bars\">" + KINDS.map(function (k, n) {
         return "<span>" + T(MANY[k]) + '</span><div><i style="width:' + sums[n] / most * 100 + '%"></i></div><b>' + sums[n] + "</b>";
       }).join("") + "</div>" + (best.length ? '<h2>' + T("Am besten bewertet") + '</h2><div class="grid">' + best.map(tile).join("") + "</div>" : "") + '<h2>' + T("Alle beendeten Titel") + '</h2><div class="grid">' + mine.map(tile).join("") + "</div>"
-        : '<p class="quiet">' + T("{0} hast du noch nichts beendet. Setz einen Titel auf {1}, dann erscheint er hier.", y, T("Completed")) + "</p>");
+        : '<p class="quiet">' + T("{0} hast du noch nichts beendet. Setz einen Titel auf {1}, dann erscheint er hier.", y, T("Completed")) + "</p>")
+      + (open_.length ? '<details><summary>' + T("Fertig, aber ohne Datum: {0}", open_.length) + "</summary><p>" + T("Diese Titel fehlen im Rückblick. Öffne einen und trage bei „Beendet am“ das Datum ein.") + '</p><div class="grid">' + open_.map(tile).join("") + "</div></details>" : "");
   }
 
   // ---------- Einstellungen ----------
@@ -1214,6 +1218,10 @@
       do { view.pick = null; pageToday(); } while (view.pick === old && ++n < 40);
       draw(true);
     },
+    story: function (b, id, v) {
+      if (reviewDue() === v) try { localStorage.setItem("media-manager-rueckblick", v); } catch (e) { /* dann eben noch einmal */ }
+      Rueckblick.open({ esc: esc, icon: icon, cover: cover, many: MANY, date: dateText, calmly: calmly, amount: function (text, one, many, n) { return T("{0} " + (n === 1 ? one : many), text); } }, Store.all(), v);
+    },
     year: function (b, id, v) { view.year = v; draw(true); },
     look: function (b) {
       b.disabled = true;
@@ -1399,8 +1407,21 @@
     img.onerror = function () { forget(src); next(); };
     img.src = src;
   }
+  // Ab dem 15. Dezember öffnet sich der Jahresrückblick einmal von selbst, bis Ende Januar für das alte Jahr.
+  function reviewDue() {
+    var d = new Date(), m = d.getMonth();
+    return m === 11 && d.getDate() >= 15 ? String(d.getFullYear()) : m === 0 ? String(d.getFullYear() - 1) : "";
+  }
+  function offerReview() {
+    var y = reviewDue(), seen = "9999";
+    try { seen = localStorage.getItem("media-manager-rueckblick") || ""; } catch (e) { /* ohne Speicher lieber nicht, sonst käme er jedes Mal */ }
+    if (demo || !window.Rueckblick || !y || seen >= y || path() !== "" || view.find || document.hidden || typing()) return;
+    if (Store.all().some(function (i) { return i.state === "Completed" && i.done.slice(0, 4) === y; })) actions.story(null, "", y);
+  }
+  document.addEventListener("visibilitychange", offerReview);
   if ("scrollRestoration" in history) history.scrollRestoration = "manual";
   window.addEventListener("hashchange", function () {
+    if (window.Rueckblick) Rueckblick.close();
     var p = path(), last = trail[trail.length - 1], back = trail[trail.length - 2] === p;
     if (p === last) return;
     places[last] = window.pageYOffset;
@@ -1435,6 +1456,7 @@
     ids.filter(function (id) { return !Store.get(id); }).forEach(function (id) { Own.set(id, "").catch(function () {}); });
     if (ids.length) draw(true);
   });
+  offerReview();
   setTimeout(fillLogos, 3000);
   setTimeout(loadOwnNews, 2000);
 })();
