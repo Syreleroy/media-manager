@@ -1,7 +1,7 @@
-var VERSION = {"nr": "1.34", "neu": ["ISBN lässt sich in jedes Suchfeld tippen, und die Suche auf dem Start führt mit einem Tipp zu neuen Titeln", "Bücher auch aus der deutschen Wikipedia"], "in": {
-  "en": ["You can type an ISBN into any search field, and the search on the home page leads to new titles with one tap", "Books from the German Wikipedia too, when the app is in German"],
-  "fr": ["Un ISBN peut être saisi dans chaque champ de recherche, et la recherche de l’accueil mène aux nouveaux titres en un geste", "Livres aussi issus de Wikipédia en allemand, si l’app est en allemand"],
-  "es": ["Puedes escribir un ISBN en cualquier buscador, y la búsqueda del inicio lleva a títulos nuevos con un toque", "También libros de la Wikipedia en alemán, si la app está en alemán"],
-  "it": ["Puoi digitare un ISBN in ogni campo di ricerca, e la ricerca iniziale porta a nuovi titoli con un tocco", "Anche libri dalla Wikipedia tedesca, se l’app è in tedesco"],
-  "tr": ["ISBN’i her arama alanına yazabilirsin, ana sayfadaki arama tek dokunuşla yeni başlıklara götürür", "Uygulama Almancayken Almanca Vikipedi’den kitaplar da"]
+var VERSION = {"nr": "1.35", "neu": ["Mangabände bekommen nach der ISBN-Suche das Cover ihrer Reihe, die ganze Reihe steht gleich daneben"], "in": {
+  "en": ["Manga volumes found by ISBN now show the cover of their series, with the whole series listed next to them"],
+  "fr": ["Les tomes de manga trouvés par ISBN affichent la couverture de leur série, proposée juste à côté"],
+  "es": ["Los tomos de manga encontrados por ISBN muestran la portada de su serie, que aparece al lado"],
+  "it": ["I volumi manga trovati tramite ISBN mostrano la copertina della serie, elencata accanto"],
+  "tr": ["ISBN ile bulunan manga ciltleri serinin kapağını gösterir, tüm seri de yanında listelenir"]
 }};
