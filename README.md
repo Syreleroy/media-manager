@@ -39,13 +39,14 @@ Eine App für Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Du samm
 - **Titel hinzufügen:** Tippe auf „Titel hinzufügen“ (auf dem Handy „Hinzufügen“), such nach dem Namen und tippe auf das Plus. Was die Suche nicht findet, trägst du unter „Von Hand eintragen“ ein.
 - **Fortschritt:** Der zuletzt genutzte Titel steht groß auf dem Start. Tippe dort nach jeder Folge auf „Folge gesehen“, bei allen anderen auf den Haken unter „Weiterschauen“. Bei Serien und Anime kannst du auch in der Liste „Staffeln und Folgen“ abhaken. Tippe auf eine Folge, um zu lesen, worum es geht.
 - **Favoriten:** Tippe oben rechts bei einem Titel oder einer Person auf das Herz. Alle Favoriten stehen auf dem Start unter „Favoriten“.
-- **Rangliste:** Jede Kategorie hat eine Top-Liste mit bis zu 50 Plätzen. Tippe beim Titel auf „Rangliste“ oder nimm ihn auf der Seite der Kategorie über „Bearbeiten“ auf. Dort ziehst du die Titel am Griff an ihren Platz oder gibst den Platz von 1 bis 50 direkt ein. Dazwischen dürfen Plätze frei bleiben.
+- **Ranglisten:** Du findest sie im Profil und unter „Medien“, am Computer in der Leiste links. Jede Kategorie hat eine Top-Liste mit bis zu 500 Plätzen. Tippe beim Titel auf „Rangliste“ oder nimm ihn auf der Seite der Kategorie über „Bearbeiten“ auf. Dort ziehst du die Titel am Griff an ihren Platz oder gibst den Platz von 1 bis 500 direkt ein. Dazwischen dürfen Plätze frei bleiben.
 - **Trailer und Bilder:** Bei Filmen, Serien, Anime und Spielen öffnet ein Knopf die Trailer-Suche auf YouTube. Serien und Anime zeigen Szenenbilder von TVmaze, nur aus gesehenen oder den ersten Folgen.
 - **Worum es geht:** Jeder Titel zeigt kurz den Anfang der Handlung aus Wikipedia. Fehlt ein deutscher Text, erscheint ein englischer mit Link zum Übersetzen.
 - **Übersetzer:** Englische Beschreibungen übersetzt die App auf dem Gerät selbst (ab iOS 16.4). Beim ersten Mal lädt sie dafür einmal rund 31 MB. Ältere Geräte bekommen einen Link zu Google Übersetzer.
 - **Manga:** Beim Titel steht, wann die Reihe begann und endete und wann der Anime dazu lief.
 - **Eigenes Bild:** Öffne bei einem Titel „Angaben ändern“ und wähle ein Bild von deinem Gerät.
 - **Profil:** Auf dem Handy unten rechts, sonst links unten. Dort wählst du Namen, Figur, Farbe oder ein eigenes Foto und findest alle Einstellungen.
+- **Filmplakate:** Im Profil unter „Filmplakate“ trägst du einen eigenen kostenlosen Schlüssel von TMDB ein. Er bleibt auf deinem Gerät.
 - **Sprache:** Stellst du im Profil unter „Einstellungen“ ein.
 - **Personen:** Suche Schauspieler, Regisseure, Autoren und Mangaka und füge ihre Titel hinzu. Auf dem Handy im Profil.
 - **Neuerscheinungen:** Neue Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele. Das Plus legt einen Titel auf deine Watchlist. Auf dem Handy findest du die Seite unter „Kalender“.
@@ -97,7 +98,7 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 - **Add a title:** Tap "Add a title" (just "Add" on phones), search for the name and tap the plus. If the search doesn't find it, enter it yourself by hand.
 - **Progress:** Open a title and tap "Watched an episode" after each episode. For series and anime you can also tick off episodes in the list "Seasons and episodes" and tap an episode to read what it is about.
 - **Favorites:** Tap the heart at the top right of a title or person. All favorites are on the home page under "Favorites".
-- **Ranking:** Every category has a top list with up to 50 places. Tap "Add to ranking" on a title, or add it on the category page with "Edit". There you type any place from 1 to 50 for each title. Places in between may stay free.
+- **Ranking:** Every category has a top list with up to 500 places. Tap "Add to ranking" on a title, or add it on the category page with "Edit". There you type any place from 1 to 500 for each title. Places in between may stay free.
 - **Trailers and pictures:** For movies, series, anime and games a button opens a trailer search on YouTube. Series and anime show scene pictures from TVmaze, only from episodes you have seen or the first ones.
 - **What it is about:** Every title shows the start of its plot from Wikipedia. If there is none in your language, an English text with a translate link appears.
 - **Translator:** The app translates English descriptions on the device itself (iOS 16.4 or later). It downloads about 31 MB once. Older devices get a link to Google Translate.
@@ -137,5 +138,6 @@ Just open [the app](https://syreleroy.github.io/media-manager/) in your browser.
 - Deutsche Bücher / German books: [Deutsche Nationalbibliothek](https://www.dnb.de/sru), CC0
 - Podcasts: [fyyd](https://fyyd.de), [gpodder.net](https://gpodder.net) und die Bilder aus den Feeds der Podcasts / and the pictures from the podcast feeds
 - Übersetzer / Translator: [bergamot-translator](https://github.com/browsermt/bergamot-translator), [Firefox Translations](https://github.com/mozilla/translations), Mozilla Public License 2.0
+- Plakate, nur mit eigenem Schlüssel / Posters, only with your own key: [TMDB](https://www.themoviedb.org). This product uses the TMDB API but is not endorsed or certified by TMDB.
 - Bewertungen / Ratings: Wikidata, TVmaze, Open Library
 - Schrift / Font: Inter (SIL Open Font License, `fonts/LICENSE.txt`). Symbole / Icons: Lucide (ISC)
