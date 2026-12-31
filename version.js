@@ -1,7 +1,7 @@
-var VERSION = {"nr": "1.25", "neu": ["Der Jahresrückblick ist jetzt zum Durchtippen, mit Karten, Ratefragen und einem Bild zum Teilen", "Ab dem 15. Dezember öffnet er sich einmal von selbst"], "in": {
-  "en": ["Your year in review is now a set of cards to tap through, with guessing questions and a picture to share", "From 15 December it opens once by itself"],
-  "fr": ["Le bilan de l’année se parcourt en cartes, avec des devinettes et une image à partager", "À partir du 15 décembre, il s’ouvre une fois tout seul"],
-  "es": ["El resumen del año ahora se recorre en tarjetas, con preguntas y una imagen para compartir", "Desde el 15 de diciembre se abre una vez solo"],
-  "it": ["Il riepilogo dell’anno ora si sfoglia a schede, con domande e un’immagine da condividere", "Dal 15 dicembre si apre una volta da solo"],
-  "tr": ["Yılın özeti artık kart kart geziliyor; tahmin soruları ve paylaşılacak bir resim var", "15 Aralık’tan itibaren bir kez kendiliğinden açılır"]
+var VERSION = {"nr": "1.26", "neu": ["Die App startet schneller, auch bei schlechtem Netz", "Eigene Seite mit allen Quellen und Lizenzen", "Ein Knopf unter „Mehr“ schickt die App an Freunde"], "in": {
+  "en": ["The app starts faster, even on a poor connection", "A page with all sources and licences", "A button under “More” sends the app to friends"],
+  "fr": ["L’app démarre plus vite, même avec un mauvais réseau", "Une page avec toutes les sources et licences", "Un bouton sous « Plus » envoie l’app à des amis"],
+  "es": ["La app arranca más rápido, incluso con mala conexión", "Una página con todas las fuentes y licencias", "Un botón en «Más» envía la app a amigos"],
+  "it": ["L’app si avvia più in fretta, anche con poca rete", "Una pagina con tutte le fonti e licenze", "Un pulsante in “Altro” invia l’app agli amici"],
+  "tr": ["Uygulama zayıf bağlantıda bile daha hızlı açılır", "Tüm kaynaklar ve lisanslar için bir sayfa", "“Diğer” altındaki düğme uygulamayı arkadaşlarına gönderir"]
 }};

@@ -7,12 +7,6 @@
   var view = { ranks: {}, sorting: "", tab: {}, genre: {}, find: "", q: "", kind: "", hits: {}, mood: { kind: "", short: false }, pick: null, year: null, manual: false };
   var BYSA = '<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.' + LANG + '" target="_blank" rel="noopener">CC BY-SA 4.0</a>';
   function out(url, name) { return '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + name + "</a>"; }
-  function sources() {
-    return T("Serien und Anime von {0}, Lizenz {1}.", out("https://www.tvmaze.com", "TVmaze"), BYSA) + " " + T("Manga von {0} und den dort genannten Seiten AniList, Anime-Planet, Kitsu, MangaUpdates, MyAnimeList und Shikimori.", out("https://mangabaka.org", "MangaBaka")) + " "
-      + T("Filme, Podcasts, Spiele und Personen von {0}, Fotos von Wikimedia Commons.", out("https://www.wikidata.org", "Wikidata")) + " " + T("Bücher mit Cover von {0}.", out("https://openlibrary.org", "Open Library")) + " " + T("Deutsche Bücher von der {0}.", out("https://www.dnb.de", "Deutschen Nationalbibliothek")) + " " + T("Podcasts mit Bild von {0}.", out("https://fyyd.de", "fyyd") + ", " + out("https://gpodder.net", "gpodder.net")) + " "
-      + T("Beschreibungen von {0}, Lizenz {1}.", out("https://" + LANG + ".wikipedia.org", "Wikipedia"), BYSA) + " " + T("Bewertungen von IMDb, Rotten Tomatoes und Metacritic stehen so in Wikidata und können älter sein.") + " "
-      + T("Wikidata hat keine Cover. Bei Filmen, Podcasts und Spielen erscheint der Schriftzug von Wikimedia Commons, wenn es einen gibt. Unter „Angaben ändern“ kannst du ein eigenes Bild hinzufügen.");
-  }
   var demo = window.PRIVATE; // nur in der privaten Fassung bei Claude gesetzt, siehe privat.js
   var standalone = window.navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
   var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -659,7 +653,8 @@
   var JOB = { a: "Schauspiel", v: "Stimme", r: "Regie", g: "Geschrieben", m: "Manga" }, stars = null;
   function fold(t) { return String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss").replace(/ı/g, "i"); }
   function famous() {
-    if (!stars) stars = (window.PERSONEN || "").split("\n").filter(Boolean).map(function (l) {
+    if (!window.PERSONEN) return [];
+    if (!stars) stars = PERSONEN.split("\n").filter(Boolean).map(function (l) {
       var p = l.split("|");
       return { id: p[0], name: p[1], photo: p[2], role: p[3].split("").map(function (c) { return JOB[c]; }).join(", "), key: " " + fold(p[1]).replace(/[^0-9a-z\u00df-\uffff]+/g, " ") };
     });
@@ -925,14 +920,43 @@
         + looks("text", "Schriftgröße", [["", ios ? "Wie das Gerät" : "Normal"], ["1.25", "Groß"], ["1.5", "Sehr groß"]]) + looks("contrast", "Kontrast", [["", "Wie das Gerät"], ["more", "Stark"]])
         + '<p class="quiet">' + T("„Bewegung reduzieren“ und VoiceOver übernimmt die App von selbst aus den Einstellungen deines Geräts.") + '</p>' : "")
       + (window.Translate && Translate.able && Translate.installed() ? "<h2>" + T("Übersetzer") + "</h2><p>" + T("Englische Beschreibungen übersetzt die App auf deinem Gerät, mit {0}. Das belegt {1} MB.", out("https://github.com/mozilla/translations", "Firefox Translations"), Translate.size) + '</p><button type="button" class="plain" data-do="no-translate">' + T("Übersetzer entfernen") + "</button>" : "")
-      + '<h2>' + T("Woher die Daten kommen") + '</h2><p>' + (demo ? demo.sources + " Diese private Fassung bringt " + demo.hits.length + " Titel fest mit und fragt beim Suchen niemanden." : sources() + "</p><p>" + T("Beim Suchen geht nur dein Suchwort dorthin. Deine Liste bleibt auf dem Gerät.") + "") + "</p>" + (demo ? "" : '<h2>' + T("Version {0}", esc(VERSION.nr)) + "</h2><p>" + T("Neu: {0}.", newsOf(VERSION)) + '</p><button type="button" class="plain" data-do="look">' + T("Nach neuer Version suchen") + '</button>') + "</div>";
+      + '<h2>' + T("Woher die Daten kommen") + '</h2><p>' + (demo ? demo.sources + " Diese private Fassung bringt " + demo.hits.length + " Titel fest mit und fragt beim Suchen niemanden." : T("Beim Suchen geht nur dein Suchwort dorthin. Deine Liste bleibt auf dem Gerät.") + '</p><a class="row" href="' + link("quellen") + '">' + icon("link") + T("Quellen und Lizenzen") + '</a><p class="quiet">' + T("Alle Dienste, von denen Texte, Bilder und Zahlen kommen.")) + "</p>" + (demo ? "" : "<h2>" + T("Freunde") + "</h2><p>" + T("Jeder bekommt eine eigene, leere Liste. Deine Titel sieht niemand.") + '</p><button type="button" class="plain" data-do="invite">' + icon("share") + T("App an Freunde schicken") + "</button>") + (demo ? "" : '<h2>' + T("Version {0}", esc(VERSION.nr)) + "</h2><p>" + T("Neu: {0}.", newsOf(VERSION)) + '</p><button type="button" class="plain" data-do="look">' + T("Nach neuer Version suchen") + '</button>') + "</div>";
+  }
+
+  function pageSources() {
+    var cc = "https://creativecommons.org/licenses/", zero = ["CC0", "https://creativecommons.org/publicdomain/zero/1.0/"];
+    var list = [
+      ["TVmaze", "https://www.tvmaze.com", "Serien, Anime, Folgen, Sendetermine und Bilder", ["CC BY-SA 4.0", cc + "by-sa/4.0/"]],
+      ["MangaBaka", "https://mangabaka.org", "Manga mit Kapitelzahl und Cover", ["CC BY-NC-SA 4.0", cc + "by-nc-sa/4.0/"], T("Enthält Angaben von {0}.", "AniList, Anime-Planet, Kitsu, MangaUpdates, MyAnimeList, Shikimori")],
+      ["Wikidata", "https://www.wikidata.org", "Filme, Spiele, Podcasts, Personen und Bewertungen", zero],
+      ["Wikipedia", "https://" + LANG + ".wikipedia.org", "Beschreibungen, gekürzt", ["CC BY-SA 4.0", cc + "by-sa/4.0/"]],
+      ["Wikimedia Commons", "https://commons.wikimedia.org", "Fotos von Personen und Schriftzüge", null, T("Urheber und Lizenz stehen beim jeweiligen Bild. Den Link findest du auf der Seite der Person oder des Titels.")],
+      ["Open Library", "https://openlibrary.org", "Bücher und Buchcover", null],
+      ["Deutsche Nationalbibliothek", "https://www.dnb.de", "Deutsche Bücher", zero],
+      ["fyyd", "https://fyyd.de", "Podcasts mit Bild", null],
+      ["gpodder.net", "https://gpodder.net", "Podcasts", null]
+    ], parts = [
+      ["Firefox Translations", "https://github.com/mozilla/translations", "Übersetzer auf dem Gerät", ["MPL 2.0", "https://www.mozilla.org/MPL/2.0/"]],
+      ["Bergamot", "https://github.com/browsermt/bergamot-translator", "Übersetzer auf dem Gerät", ["MPL 2.0", "https://www.mozilla.org/MPL/2.0/"]],
+      ["Lucide", "https://lucide.dev", "Symbole", ["ISC", "https://lucide.dev/license"]],
+      ["Inter", "https://rsms.me/inter/", "Schrift", ["OFL 1.1", "https://openfontlicense.org"]]
+    ];
+    function rows(all) {
+      return '<ul class="origins">' + all.map(function (r) {
+        return "<li><strong>" + out(r[1], r[0]) + "</strong>" + (r[3] ? '<span class="license">' + out(r[3][1], r[3][0]) + "</span>" : "") + "<p>" + T(r[2]) + "</p>" + (r[4] ? '<p class="quiet">' + r[4] + "</p>" : "") + "</li>";
+      }).join("") + "</ul>";
+    }
+    return '<div class="one"><button type="button" class="back" data-do="back">' + icon("back") + T("Zurück") + "</button><h1>" + T("Quellen und Lizenzen") + "</h1><p>" + T("Danke an alle, die diese Daten sammeln und frei teilen. Die App ist kostenlos, ohne Werbung und gehört zu keinem dieser Dienste.") + "</p>"
+      + "<h2>" + T("Daten und Bilder") + "</h2>" + rows(list) + "<h2>" + T("Bausteine der App") + "</h2>" + rows(parts)
+      + '<p class="quiet">' + T("Cover und Schriftzüge gehören den jeweiligen Rechteinhabern.") + " " + T("Bewertungen von IMDb, Rotten Tomatoes und Metacritic stehen so in Wikidata und können älter sein.") + "</p>"
+      + "<h2>" + T("Was wohin geht") + "</h2><p>" + T("Deine Liste, Sterne und Notizen bleiben auf dem Gerät. Die Dienste bekommen dein Suchwort, die Kennung eines Titels und wie bei jeder Internetseite deine IP-Adresse.") + "</p></div>";
   }
 
   // ---------- Ablauf ----------
   var trail = [], places = {}; // besuchte Seiten und wie weit dort gescrollt war
   function name(p) {
     var part = p.split("/"), o = part[0] === "t" ? Store.get(part[1]) : part[0] === "p" ? findPerson(part[1]) : null;
-    return o ? o.title || o.name : T(part[0] === "k" ? MANY[part[1]] : { alle: T("Alle Medien"), favoriten: T("Favoriten"), neu: T("Titel hinzufügen"), personen: T("Personen"), neues: T("Neues"), heute: T("Was heute?"), jahr: T("Jahresrückblick"), mehr: T("Einstellungen") }[p] || "");
+    return o ? o.title || o.name : T(part[0] === "k" ? MANY[part[1]] : { alle: T("Alle Medien"), favoriten: T("Favoriten"), neu: T("Titel hinzufügen"), personen: T("Personen"), neues: T("Neues"), heute: T("Was heute?"), jahr: T("Jahresrückblick"), mehr: T("Einstellungen"), quellen: T("Quellen und Lizenzen") }[p] || "");
   }
   // Nach dem Neuzeichnen steht der Fokus wieder auf demselben Knopf, wichtig für VoiceOver und Tastatur.
   function focused() {
@@ -1020,6 +1044,7 @@
     else if (p === "heute") $main.innerHTML = pageToday();
     else if (p === "jahr") $main.innerHTML = pageYear();
     else if (p === "mehr") $main.innerHTML = pageMore();
+    else if (p === "quellen") $main.innerHTML = pageSources();
     else $main.innerHTML = pageStart();
     drawUpdate();
     if (view.find) drawFound();
@@ -1222,6 +1247,14 @@
       if (reviewDue() === v) try { localStorage.setItem("media-manager-rueckblick", v); } catch (e) { /* dann eben noch einmal */ }
       Rueckblick.open({ esc: esc, icon: icon, cover: cover, many: MANY, date: dateText, calmly: calmly, amount: function (text, one, many, n) { return T("{0} " + (n === 1 ? one : many), text); } }, Store.all(), v);
     },
+    invite: function () {
+      var url = location.origin + location.pathname, text = T("Media Manager: Filme, Serien, Anime, Manga, Bücher, Podcasts und Spiele merken. Kostenlos und ohne Konto. Am besten in Safari öffnen, auf Teilen tippen und „Zum Home-Bildschirm“ wählen.");
+      function copied() { toast(T("Der Link ist kopiert.")); }
+      function show() { toast(url); }
+      if (navigator.share) navigator.share({ title: "Media Manager", text: text, url: url }).catch(function () { /* abgebrochen */ });
+      else if (navigator.clipboard) navigator.clipboard.writeText(url).then(copied, show);
+      else show();
+    },
     year: function (b, id, v) { view.year = v; draw(true); },
     look: function (b) {
       b.disabled = true;
@@ -1238,7 +1271,17 @@
           return fetch(u + end, { cache: "reload" }).then(function (r) { if (!r.ok) throw new Error("Antwort " + r.status); });
         }));
       }
-      load("?" + fresh.nr).then(function () { return load(""); }).then(function () { location.reload(); }, function () {
+      function store() { // auch die Kopien im Offline-Speicher austauschen, daraus startet die App
+        if (!window.caches) return;
+        return caches.keys().then(function (names) {
+          return Promise.all(names.filter(function (n) { return n.indexOf("media-manager-") === 0; }).map(function (n) {
+            return caches.open(n).then(function (c) {
+              return Promise.all(files.map(function (u) { return fetch(u + "?" + fresh.nr).then(function (r) { if (r.ok) return c.put(u, r); }); }));
+            });
+          }));
+        }).catch(function () { /* dann holt sie der neue Offline-Speicher */ });
+      }
+      load("?" + fresh.nr).then(function () { return load(""); }).then(store).then(function () { location.reload(); }, function () {
         b.disabled = false;
         toast(T("Das ging nicht. Prüfe die Internetverbindung und versuch es noch einmal."));
       });
@@ -1457,6 +1500,16 @@
     if (ids.length) draw(true);
   });
   offerReview();
+  // Die großen Namenslisten erst laden, wenn die erste Seite steht. Wer schneller sucht, bekommt die Treffer nachgereicht.
+  setTimeout(function () {
+    var files = ["personen.js", "katalog.js"].filter(function () { return !demo; }), left = files.length;
+    files.forEach(function (f) {
+      var s = document.createElement("script");
+      s.src = f;
+      s.onload = s.onerror = function () { if (!--left && path() === "neu" && view.q.trim()) search(); else if (!left && path() === "personen") drawPeople(); };
+      document.body.appendChild(s);
+    });
+  }, 60);
   setTimeout(fillLogos, 3000);
   setTimeout(loadOwnNews, 2000);
 })();

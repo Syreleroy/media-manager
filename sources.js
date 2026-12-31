@@ -237,7 +237,8 @@ var Sources = (function () {
     return out;
   }
   function near(kind, q) {
-    if (!books[kind]) books[kind] = ((window.KATALOG && KATALOG[kind]) || "").split("\n").filter(Boolean).map(function (l) {
+    if (!window.KATALOG) return []; // kommt kurz nach dem Start, siehe app.js
+    if (!books[kind]) books[kind] = (KATALOG[kind] || "").split("\n").filter(Boolean).map(function (l) {
       var p = l.split("|");
       return { id: p[0], de: p[1], year: p[2] || "", en: p[3] || p[1], logo: p[4] || "", key: key(p[1]) + (p[3] ? "|" + key(p[3]) : ""), nick: short(key(p[3] || p[1])) };
     });
@@ -268,6 +269,7 @@ var Sources = (function () {
   }
   var wordlist = null;
   function alike(q, more) { // more: weitere Namen, etwa bekannte Personen
+    if (!window.KATALOG) return [];
     if (!wordlist) {
       wordlist = [];
       var add = function (t, show) { var k = key(t).trim(); if (k.length > 3) wordlist.push([k, show || t]); };
