@@ -181,6 +181,7 @@
   // Die nächsten Folgen mit Namen, damit sie auch auf dem Start und ohne Internet dastehen. Gemerkt werden je Titel nur die kommenden 30.
   var FOLGEN = "media-manager-folgen", eps = {}, epsBusy = false, epsTried = {};
   try { eps = JSON.parse(localStorage.getItem(FOLGEN)) || {}; } catch (e) { /* neu laden */ }
+  Object.keys(eps).forEach(function (k) { if (!eps[k] || !Array.isArray(eps[k].list)) delete eps[k]; else eps[k].list = eps[k].list.map(function (e) { return { season: Number(e.season) || 0, number: Number(e.number) || 1, title: String(e.title || ""), date: /^\d{4}-\d\d-\d\d$/.test(e.date) ? e.date : "" }; }); });
   function nextUp(o) {
     var e = eps[o.id], got = shows[o.id];
     if (!hasEpisodes(o) || o.state !== "In-progress") return null;
@@ -405,7 +406,7 @@
     });
     return out;
   }
-  function seasonName(n) { return T(n > 1900 ? "Jahr {0}" : "Staffel {0}", n); } // manche Serien zählen nach Jahren
+  function seasonName(n) { n = Number(n) || 0; return T(n > 1900 ? "Jahr {0}" : "Staffel {0}", n); } // manche Serien zählen nach Jahren
   function dateText(d, how) {
     var p = d.split("-").map(Number);
     if (LANG === "de" && !how) return p.slice().reverse().join(".");

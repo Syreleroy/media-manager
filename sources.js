@@ -25,6 +25,8 @@ var Sources = (function () {
       return list(v).some(function (x) { return r.test(x); });
     }).map(function (g) { return g[1]; });
   }
+  function whole(v) { return Math.floor(Number(v)) || 0; } // Zahlen und Tage fremder Dienste nie ungeprüft weitergeben
+  function plainDay(v) { return /^\d{4}-\d\d-\d\d$/.test(v) ? v : ""; }
   function plain(s) {
     var doc = new DOMParser().parseFromString(String(s || ""), "text/html");
     return (doc.body.textContent || "").replace(/\s+/g, " ").trim().slice(0, 1500);
@@ -64,7 +66,7 @@ var Sources = (function () {
   }
   function regular(episodes) { // ohne Specials, die zählen auch beim Fortschritt nicht mit
     return list(episodes).filter(function (e) { return e.type === "regular"; }).map(function (e) {
-      return { season: e.season, number: e.number, title: e.name || "", date: e.airdate || "", minutes: e.runtime || null, text: plain(e.summary), image: (e.image && e.image.medium) || "" };
+      return { season: whole(e.season), number: whole(e.number), title: String(e.name || ""), date: plainDay(e.airdate), minutes: whole(e.runtime) || null, text: plain(e.summary), image: (e.image && e.image.medium) || "" };
     });
   }
   function seasonCount(all) {
@@ -778,7 +780,7 @@ var Sources = (function () {
       });
     });
   }
-  function day(s) { return String(s || "").slice(0, 10); }
+  function day(s) { return plainDay(String(s || "").slice(0, 10)); }
   function covers(name, born) { // Cover der Serien kommen von TVmaze, wenn Name und Geburtstag passen
     return getJson("https://api.tvmaze.com/search/people?q=" + encodeURIComponent(name)).then(function (d) {
       var fit = list(d).filter(function (r) { return r.person.name.toLowerCase() === name.toLowerCase() && born && r.person.birthday === born; })[0];
@@ -815,7 +817,7 @@ var Sources = (function () {
     return known.then(function (n) { return getJson("https://api.tvmaze.com/shows/" + n + "?embed[]=nextepisode&embed[]=previousepisode"); }).then(function (d) {
       var e = d._embedded || {};
       return { show: d.id, run: fromShow(d).run, list: [e.previousepisode, e.nextepisode].filter(Boolean).map(function (x) {
-        return { season: x.season, number: x.number, title: x.name || "", date: x.airdate };
+        return { season: whole(x.season), number: whole(x.number), title: String(x.name || ""), date: plainDay(x.airdate) };
       }) };
     });
   }
@@ -856,7 +858,7 @@ var Sources = (function () {
           var s = e.show || (e._embedded && e._embedded.show);
           if (!s || seen[s.id] || !/^(Scripted|Animation)$/.test(s.type) || !/^(English|German|Japanese|Korean)$/.test(s.language)) return;
           seen[s.id] = 1;
-          all.push({ hit: fromShow(s), weight: s.weight || 0, season: e.season, number: e.number, title: e.name || "" });
+          all.push({ hit: fromShow(s), weight: s.weight || 0, season: whole(e.season), number: whole(e.number), title: String(e.name || "") });
         });
       });
       all.sort(function (a, b) { return b.weight - a.weight; });

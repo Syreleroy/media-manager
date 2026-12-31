@@ -44,6 +44,7 @@ Auf der Projektseite auf die Zahl der „Commits“ tippen, die letzte gute Fass
 |---|---|
 | `index.html` | Grundgerüst, lädt alle anderen Dateien |
 | `app.css` | Aussehen |
+| `aussehen.js` | Legt hell, dunkel, Schriftgröße und Kontrast schon vor dem ersten Bild fest |
 | `app.js` | Seiten, Knöpfe und Abläufe |
 | `store.js` | Speichert Titel, Ranglisten, eigene Listen, Statistik und Sicherungen auf dem Gerät |
 | `sources.js` | Suche bei TVmaze, MangaBaka, Wikidata, Open Library, Nationalbibliothek und Podcast-Verzeichnissen |
@@ -63,6 +64,8 @@ Auf der Projektseite auf die Zahl der „Commits“ tippen, die letzte gute Fass
 - Niemals Schlüssel, Passwörter oder die eigene Sicherungsdatei in das Projekt bei GitHub legen, es ist öffentlich.
 - Die Seite „Quellen und Lizenzen“ nicht entfernen, das verlangen die Dienste.
 - Die App kostenlos und ohne Werbung lassen. MangaBaka erlaubt nur nicht-kommerzielle Nutzung.
+- Skripte nur als eigene Dateien einbinden, nie direkt in `index.html` oder von fremden Adressen. Die Schutzregel am Anfang von `index.html` blockiert alles andere.
+- Text von fremden Diensten in `app.js` immer mit `esc(…)` ausgeben.
 - Einfaches JavaScript ohne `?.` und `??` schreiben, sonst startet die App auf älteren iPads nicht.
 - Neue Texte in `lang.js` in allen Sprachen ergänzen.
 - Nach jeder Änderung auf große Schrift, starken Kontrast und VoiceOver achten.
