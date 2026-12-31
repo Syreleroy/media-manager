@@ -1066,3 +1066,14 @@ html[data-look=dark] .stage { box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 18p
 .how li { margin: 6px 0; }
 .primary:disabled { opacity: .45; }
 .hand { margin-top: 18px; }
+
+/* 1.38 */
+.lines { margin: 0; padding: 0; list-style: none; }
+.lines li { display: flex; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--thin); }
+.lines li > div:last-child { flex: 1; min-width: 0; margin-left: 14px; }
+.lines strong { font-weight: 600; }
+.lines small { white-space: nowrap; color: var(--soft); }
+.lines small .i { display: inline-block; width: 13px; height: 13px; margin: 0 3px 0 6px; vertical-align: -1px; }
+.lines span { display: block; }
+.lines select { display: block; width: 100%; margin-top: 6px; text-overflow: ellipsis; }
+.cover.none { background: var(--fill); }

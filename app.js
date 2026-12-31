@@ -1462,7 +1462,7 @@
   }
   document.addEventListener("keydown", function (e) {
     if (!sheet) return;
-    var all = sheet.box.querySelectorAll(".panel button, .panel input, .panel a"), now = document.activeElement;
+    var all = sheet.box.querySelectorAll(".panel button, .panel input, .panel a, .panel select"), now = document.activeElement;
     if (e.key === "Escape") { e.preventDefault(); return closeSheet(); }
     if (e.key !== "Tab") return;
     if (e.shiftKey && (now === all[0] || !all[0].parentNode.parentNode.contains(now) || now.tagName === "H2")) { e.preventDefault(); all[all.length - 1].focus(); }
@@ -1605,7 +1605,7 @@
     return card("<p>" + (demo ? "Deine Titel sind in deinem Claude-Konto gespeichert. Du siehst sie auf jedem Gerät, auf dem du angemeldet bist. Mit einer Sicherungsdatei hast du zusätzlich eine eigene Kopie."
         : T("Deine {0} Titel liegen nur in dieser App. Wenn du die App löschst, sind sie weg. Mit einer Sicherungsdatei holst du sie zurück oder nimmst sie auf ein anderes Gerät mit.", Store.all().length)) + '</p><p class="quiet">'
       + (last ? T("Letzte Sicherung: {0}", dateText(last)) : T("Noch keine Sicherung")) + '</p><button type="button" class="primary" data-do="backup">' + icon("share") + T("Sicherungsdatei speichern") + "</button>"
-      + '<label class="plain file">' + T("Datei laden") + '<input type="file" id="file" multiple></label><p class="quiet">' + T("Geht mit Sicherungen und mit Listen von IMDb, Letterboxd und MyAnimeList.") + "</p>") + (demo ? "" : card("<h2>" + T("Listen von IMDb, Letterboxd und MyAnimeList") + "</h2><p>" + T("Übernimm deine Bewertungen und Listen, statt alles von Hand einzutragen.") + "</p><h3>IMDb</h3>" + '<ol class="how"><li>' + T("Auf imdb.com anmelden, im Browser und nicht in der IMDb-App.") + "</li><li>" + T("Bei deinen Bewertungen, deiner Watchlist oder einer eigenen Liste oben rechts auf „Export“ tippen.") + "</li><li>" + T("Die fertige Datei auf {0} herunterladen und hier auswählen.", out("https://www.imdb.com/exports/", "imdb.com/exports")) + '</li></ol><h3>Letterboxd</h3><ol class="how"><li>' + T("Im Browser {0} öffnen und anmelden.", out("https://letterboxd.com/settings/data/", "letterboxd.com/settings/data")) + "</li><li>" + T("Auf „Export your data“ tippen und die ZIP-Datei hier auswählen. Entpacken musst du sie nicht.") + "</li></ol><h3>MyAnimeList</h3>" + '<ol class="how"><li>' + T("Im Browser {0} öffnen und anmelden.", out("https://myanimelist.net/panel.php?go=export", "myanimelist.net/panel.php?go=export")) + "</li><li>" + T("„Anime List“ oder „Manga List“ wählen, auf „Export My List“ tippen und die Datei hier auswählen. Beide Dateien gehen auch zusammen.") + '</li></ol><label class="plain file">' + T("Datei auswählen") + '<input type="file" id="lists" multiple></label><p class="quiet">' + T("Die Datei wird nur auf deinem Gerät gelesen. Für Namen und Bilder gehen Titel und Nummern an Wikidata, TVmaze und MangaBaka.") + "</p>")) + '<div id="copies">' + copiesBox() + "</div>"
+      + '<label class="plain file">' + T("Datei laden") + '<input type="file" id="file" multiple></label><p class="quiet">' + T("Geht mit Sicherungen, mit Listen von IMDb, Letterboxd und MyAnimeList und mit einer Textdatei, ein Titel pro Zeile.") + "</p>") + (demo ? "" : card("<h2>" + T("Listen von IMDb, Letterboxd und MyAnimeList") + "</h2><p>" + T("Übernimm deine Bewertungen und Listen, statt alles von Hand einzutragen.") + "</p><h3>IMDb</h3>" + '<ol class="how"><li>' + T("Auf imdb.com anmelden, im Browser und nicht in der IMDb-App.") + "</li><li>" + T("Bei deinen Bewertungen, deiner Watchlist oder einer eigenen Liste oben rechts auf „Export“ tippen.") + "</li><li>" + T("Die fertige Datei auf {0} herunterladen und hier auswählen.", out("https://www.imdb.com/exports/", "imdb.com/exports")) + '</li></ol><h3>Letterboxd</h3><ol class="how"><li>' + T("Im Browser {0} öffnen und anmelden.", out("https://letterboxd.com/settings/data/", "letterboxd.com/settings/data")) + "</li><li>" + T("Auf „Export your data“ tippen und die ZIP-Datei hier auswählen. Entpacken musst du sie nicht.") + "</li></ol><h3>MyAnimeList</h3>" + '<ol class="how"><li>' + T("Im Browser {0} öffnen und anmelden.", out("https://myanimelist.net/panel.php?go=export", "myanimelist.net/panel.php?go=export")) + "</li><li>" + T("„Anime List“ oder „Manga List“ wählen, auf „Export My List“ tippen und die Datei hier auswählen. Beide Dateien gehen auch zusammen.") + '</li></ol><label class="plain file">' + T("Datei auswählen") + '<input type="file" id="lists" multiple></label><p class="quiet">' + T("Die Datei wird nur auf deinem Gerät gelesen. Für Namen und Bilder gehen Titel und Nummern an Wikidata, TVmaze und MangaBaka.") + "</p>")) + '<div id="copies">' + copiesBox() + "</div>"
       + '<details><summary>' + T("Sicherung als Text") + '</summary><p>' + T("Falls Dateien auf deinem Gerät nicht gehen: Kopiere den Text in eine Notiz. Zum Laden fügst du ihn hier wieder ein.") + '</p><p>' + T("Eigene Bilder sind nur in der Sicherungsdatei dabei.") + '</p><form data-form="text"><textarea name="raw" rows="6" aria-label="' + T("Sicherung als Text") + '">'
       + '</textarea><button type="button" class="plain" data-do="fill">' + T("Meine Titel als Text zeigen") + '</button><button class="plain">' + T("Text laden") + '</button></form></details>';
   }
@@ -1965,6 +1965,8 @@
   var actions = {
     filter: function (b, id, v) { openSheet(T("Filter"), function () { return filterSheet(v); }, "filters"); sheet.key = v; },
     "take-rest": function (b, id, v) { taking.rest = v; drawSheet(); },
+    "lines-state": function (b, id, v) { lines.state = v; drawSheet(); linesReady(); },
+    "take-lines": function () { saveLines(); },
     "take-list": function () { takeAll(); },
     status: function (b, key, v) { view.tab[key] = v; draw(true); },
     "pick-filter": function (b, what, v) {
@@ -2203,7 +2205,6 @@
   var taking = null; // was in der Datei steht, bis zum Tipp auf „Übernehmen“
   function takeList(r) {
     var mine;
-    if (!r.known) return toast(T("Das ist keine Liste von IMDb, Letterboxd oder MyAnimeList. Nimm die Datei, die du dort über „Export“ bekommst."));
     if (!r.list.length) return toast(T("In dieser Datei stehen keine Titel, die die App übernehmen kann."));
     mine = taking = { list: r.list, skipped: r.skipped, wait: true, rest: "Watchlist", fresh: [] };
     openSheet(T("Listen übernehmen"), takingSheet, "taking", '<button type="button" class="primary" data-do="take-list" disabled>' + icon("plus") + T("Übernehmen") + "</button>");
@@ -2285,24 +2286,114 @@
     }).then(function () { filling = false; if (queue.length) setTimeout(fillQueue, 1500); });
   }
 
+  // ---------- Einfache Titelliste, ein Titel je Zeile ----------
+  // „1. Inception (2010) 9/10“ geht genauso wie „- Inception“. Eine Zeile wie „Filme:“ gilt für alles darunter.
+  function readLines(text) {
+    var kind = "", seen_ = {}, out_ = [];
+    if (/[\u0000-\u0008]/.test(text.slice(0, 2000)) || /^\s*[<{\[]\s*["<{a-z!?]/i.test(text.slice(0, 200))) return [];
+    text.split(/\r\n?|\n/).forEach(function (l) {
+      var h = { rating: 0, year: "" }, m, head_;
+      l = l.replace(/^[\s\uFEFF]*(?:[-–•*·☐☑✓✔]|\[[ x]?\]|\d{1,3}[.)](?=\s))*\s*/i, "").trim();
+      head_ = kindOf(fold(l.replace(/\s*:$/, "")));
+      if (head_) { kind = head_; return; }
+      if ((m = /[\s,–-]*\b(10|[1-9])\s*\/\s*10$/.exec(l))) { h.rating = Number(m[1]); l = l.slice(0, m.index).trim(); }
+      if ((m = /\s*\(?\b((?:19|20)\d\d)\)$/.exec(l))) { h.year = m[1]; l = l.slice(0, m.index).trim(); }
+      if (l.length < 2 || l.length > 120 || /:$/.test(l) || seen_[kind + fold(l)]) return;
+      seen_[kind + fold(l)] = 1;
+      h.name = l; h.kind = kind; h.hits = []; h.pick = -1;
+      out_.push(h);
+    });
+    return out_;
+  }
+  var lines = null, MOST = 300;
+  function takeLines(all) {
+    var mine = lines = { list: all.slice(0, MOST), cut: all.length > MOST, state: "Watchlist", busy: false, done: 0 }, at = 0;
+    openSheet(T("Titelliste"), linesSheet, "taking tall", '<button type="button" class="primary" data-do="take-lines" disabled>' + icon("plus") + T("Übernehmen") + "</button>");
+    function next() {
+      var l = mine.list[at++];
+      if (!l || lines !== mine || !sheet) return Promise.resolve();
+      function ask_(k, again) {
+        return Sources.search[k](l.name).then(function (r) { return r.slice(0, 12); }, function () {
+          if (!again) return new Promise(function (go) { setTimeout(go, 2500); }).then(function () { return ask_(k, true); }); // Wikidata bremst bei vielen Fragen
+          l.failed = true;
+          return [];
+        });
+      }
+      return Promise.all((l.kind ? [l.kind] : ["Film", "Serie", "Anime", "Manga"]).map(function (k) { return ask_(k); })).then(function (r) {
+        if (l.kind || r.some(function (x) { return x.some(function (h) { return fit(h, l.name) === 3; }); })) return r;
+        return ask_("Buch").then(function (b) { return r.concat([b]); }); // sonst ist es vielleicht ein Buch
+      }).then(function (r) {
+        var games = l.kind ? [] : Sources.near("Spiel", l.name).slice(0, 3).concat(Sources.near("Film", l.name).slice(0, 6)), have = {}, famous_ = Sources.near("Film", l.name).map(function (h) { return h.src; });
+        function points(h) { // genauer Name zuerst, dann das Jahr, dann das Bekanntere
+          return fit(h, l.name) * 10 + (l.year && h.year ? Math.abs(h.year - l.year) < 2 ? 15 : -15 : 0) + (famous_.indexOf(h.src) >= 0 ? 6 : { Anime: 5, Serie: 4, Film: 3, Manga: 2 }[h.kind] || 1);
+        }
+        l.hits = [].concat.apply([], r).concat(games).filter(function (h) { if (have[h.src] || !fit(h, l.name)) return false; return have[h.src] = true; }).map(function (h, n) { return { h: h, n: n, p: points(h) }; }).sort(function (a, b) { return b.p - a.p || a.n - b.n; }).slice(0, 8).map(function (x) { return x.h; });
+        l.pick = l.hits.length ? 0 : -1;
+        l.ready = true;
+        mine.done++;
+        show();
+      }).then(next);
+    }
+    function show() { if (sheet && sheet.html === linesSheet && lines === mine && !/^SELECT$/.test((document.activeElement || {}).tagName)) { drawSheet(); linesReady(); } }
+    mine.show = show;
+    Promise.all([next(), next(), next()]).then(function () { if (sheet && lines === mine) { mine.ready = true; show(); say(amount(chosen().length, "neuer Titel", "neue Titel")); } });
+  }
+  function chosen() { return lines.list.filter(function (l) { return l.pick >= 0 && !known_(l.hits[l.pick]); }); }
+  function linesReady() { sheet.box.querySelector("[data-do=take-lines]").disabled = !lines.ready || lines.busy || !chosen().length; }
+  function linesSheet() {
+    var t = lines, n = chosen().length;
+    return "<p role=\"status\"><strong>" + (t.busy ? T("Wird übernommen… {0} von {1}", t.saved || 0, n) : t.ready ? amount(n, "neuer Titel", "neue Titel") : T("Titel werden gesucht… {0} von {1}", t.done, t.list.length)) + "</strong></p>"
+      + '<div class="chips" role="group" aria-label="' + T("Status") + '">' + ["Watchlist", "Completed"].map(function (s) { return '<button type="button" class="chip"' + EN + ' aria-pressed="' + (t.state === s) + '" data-do="lines-state" data-v="' + s + '">' + T(s) + "</button>"; }).join("") + "</div>"
+      + (t.cut ? '<p class="quiet">' + T("Es gehen {0} Titel auf einmal. Den Rest lädst du danach.", MOST) + "</p>" : "")
+      + '<p class="quiet">' + T("Stimmt ein Treffer nicht, tippe auf das Feld darunter.") + '</p><ul class="lines">' + t.list.map(function (l, i) {
+        var h = l.hits[l.pick], have = h && known_(h);
+        return "<li>" + (h ? cover(h, "tiny") : '<div class="cover tiny none"></div>') + "<div><strong>" + esc(h ? h.title : l.name) + "</strong>" + (l.rating ? " <small>" + icon("star") + l.rating + "</small>" : "")
+          + (!l.ready ? '<span class="quiet">' + T("Wird geladen…") + "</span>" : !l.hits.length ? '<span class="quiet">' + (l.failed ? T("Gerade nicht erreichbar") : T("Nicht gefunden")) + "</span>"
+            : '<select data-change="line" data-id="' + i + '" aria-label="' + esc(T("Treffer für {0}", l.name)) + '">' + l.hits.map(function (x, k) { return '<option value="' + k + '"' + (k === l.pick ? " selected" : "") + ">" + esc(T(x.kind) + (x.year ? ", " + x.year : "") + (h && x.title !== h.title ? ": " + x.title : "")) + "</option>"; }).join("") + '<option value="-1"' + (l.pick < 0 ? " selected" : "") + ">" + T("Weglassen") + "</option></select>" + (have ? '<span class="quiet">' + T("Schon gespeichert") + "</span>" : "")) + "</div></li>";
+      }).join("") + "</ul>";
+  }
+  function saveLines() { // Folgenzahl, Genres und Cover holt die App wie beim einzelnen Hinzufügen
+    var t = lines, all = chosen(), at = 0, got = [];
+    if (t.busy) return;
+    t.busy = true; t.saved = 0; t.show();
+    function next() {
+      var n = at++, l = all[n];
+      if (!l) return Promise.resolve();
+      return Sources.details(l.hits[l.pick]).then(function (o) {
+        got[n] = Object.assign({}, o, { state: l.rating ? "Completed" : t.state, rating: l.rating, now: (l.rating || t.state === "Completed") && o.total || 0, added: Date.now() - n, changed: Date.now() - n });
+        t.saved++;
+        t.show();
+      }).then(next);
+    }
+    Promise.all([next(), next(), next()]).then(function () {
+      var once = {}, ids = Store.addAll(got.filter(function (o) { return !Store.bySrc(o.src) && !once[o.src] && (once[o.src] = 1); }));
+      t.busy = false;
+      if (!ids) return full();
+      if (sheet && sheet.html === linesSheet) closeSheet();
+      draw(true);
+      toast(T("{0} Titel übernommen.", ids.length), T("Rückgängig"), function () { Store.dropAll(ids); draw(true); });
+    });
+  }
   // Beide Knöpfe nehmen alles: Sicherungen genauso wie Listen von anderswo. Was es ist, zeigt der Inhalt.
   // Kein „accept“ an den Feldern, sonst sind auf dem iPhone Dateien grau, deren Endung es nicht kennt.
   function takeFiles(t) {
     Sources.readTexts(t.files).then(function (files) {
       var lists_ = files.filter(function (f) { return Sources.isList(f.text); }), mine = files.filter(function (f) { return /^\s*\{/.test(f.text); })[0];
       if (lists_.length && !demo) takeList(Sources.joinLists(lists_));
-      else if (mine || t.id === "file") load(mine ? mine.text : "");
-      else takeList({ known: 0 });
+      else if (mine) load(mine.text);
+      else load(files.map(function (f) { return f.text; }).join("\n"));
     }).catch(function () { toast(T("Die Datei ließ sich nicht lesen. Entpacke sie zuerst und nimm dann die Dateien daraus.")); }).then(function () { t.value = ""; }); // dieselbe Datei darf man noch einmal wählen
   }
   function load(raw) {
+    var plain_ = demo ? [] : readLines(raw);
+    if (!demo && !Sources.isList(raw) && plain_.length) return takeLines(plain_);
     if (!demo && Sources.isList(raw)) return takeList(Sources.joinLists([{ name: "", text: raw }]));
     try {
       var r = Store.importText(raw);
       loadPictures(JSON.parse(raw));
       draw();
       toast(r.added || r.updated ? T(r.updated ? "{0} Titel übernommen, {1} aktualisiert." : "{0} Titel übernommen.", r.added, r.updated) : T("Diese Titel sind alle schon da."), T("Zum Start"), function () { location.hash = link(""); });
-    } catch (e) { toast(e.message === "Speicher voll" ? T("Der Speicher der App ist voll. Es wurde nichts übernommen.") : T("Diese Datei kennt die App nicht. Es gehen Sicherungen aus dem Media Manager und Listen von IMDb, Letterboxd und MyAnimeList.")); }
+    } catch (e) { toast(e.message === "Speicher voll" ? T("Der Speicher der App ist voll. Es wurde nichts übernommen.") : T("Diese Datei kennt die App nicht. Es gehen Sicherungen, Listen von IMDb, Letterboxd und MyAnimeList und einfache Titellisten.")); }
   }
 
   document.addEventListener("click", function (e) {
@@ -2339,6 +2430,7 @@
       Own.read(t.files[0]).then(function (data) { return Own.set("profil", data); }).then(function () { Profil.set({ pic: "foto" }); draw(true); pop(".who-am-i .avatar"); say(T("Bild ausgewählt")); },
         function () { t.value = ""; toast(T("Dieses Bild ließ sich nicht lesen. Nimm ein anderes, zum Beispiel ein Foto oder Bildschirmfoto.")); });
     }
+    else if (what === "line") { lines.list[id].pick = Number(t.value); t.blur(); lines.show(); }
     else if (what === "place") putAt(id, Number(t.value));
     else if (what === "done") { Store.update(id, { done: t.value }); }
     else if ((t.id === "lists" || t.id === "file") && t.files[0]) takeFiles(t);
